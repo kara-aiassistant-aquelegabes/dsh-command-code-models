@@ -41,6 +41,9 @@ window.__ModuleLoader__.load({
       runningSince: 'started {value}',
       viewLog: 'View log',
       hideLog: 'Hide log',
+      logTitle: 'Log of run',
+      logFollowing: 'following the run',
+      logHint: 'Each step starts with "===". The drift step prints the machine-readable report first; the readable summary is at the end of the run.',
       noLog: 'No log yet.',
       added: 'Added',
       removed: 'Removed',
@@ -149,6 +152,9 @@ window.__ModuleLoader__.load({
       runningSince: 'começou {value}',
       viewLog: 'Ver log',
       hideLog: 'Ocultar log',
+      logTitle: 'Log da execução',
+      logFollowing: 'acompanhando',
+      logHint: 'Cada passo começa com "===". O passo de drift imprime antes o relatório para máquina; o resumo legível fica no fim da execução.',
       noLog: 'Nenhum log ainda.',
       added: 'Incluídos',
       removed: 'Removidos',
@@ -333,16 +339,27 @@ window.__ModuleLoader__.load({
         flexDirection: 'column',
         gap: '7px',
       },
+      // A `pre` inside a column flex container shrinks to nothing, so the log
+      // keeps a fixed height and refuses to flex: a 40-pixel strip of a 170-line
+      // run is not a log view.
+      logWrap: { display: 'flex', flexDirection: 'column', gap: '6px', flexShrink: 0 },
+      logBar: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' },
       logBox: {
         margin: 0,
-        padding: '10px',
-        maxHeight: '260px',
+        padding: '10px 12px',
+        height: '360px',
+        minHeight: '160px',
+        flexShrink: 0,
         overflow: 'auto',
         background: 'color-mix(in srgb, currentColor 6%, transparent)',
+        border: '1px solid color-mix(in srgb, currentColor 12%, transparent)',
         borderRadius: '8px',
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
         fontSize: '11.5px',
+        lineHeight: 1.45,
         whiteSpace: 'pre-wrap',
+        wordBreak: 'break-word',
+        overscrollBehavior: 'contain',
       },
       note: { margin: 0, fontSize: '11.5px', opacity: 0.65 },
       warn: { margin: 0, fontSize: '12px', color: 'var(--dsw-alias-label-warning, inherit)' },
@@ -473,6 +490,7 @@ window.__ModuleLoader__.load({
       const [query, setQuery] = React.useState('');
       const [log, setLog] = React.useState(undefined);
       const seen = React.useRef(undefined);
+      const logRef = React.useRef(undefined);
 
       const load = React.useCallback(async () => {
         try {
@@ -488,6 +506,19 @@ window.__ModuleLoader__.load({
         }
       }, []);
 
+      /** The run log as `{ runId, text }`, so the view can follow one run. */
+      const fetchLog = React.useCallback(
+        async (id) => {
+          try {
+            const payload = await call(`/log?run=${encodeURIComponent(id)}&tail=1200`);
+            setLog({ runId: id, text: payload.text === '' ? t('noLog') : payload.text });
+          } catch (failure) {
+            setLog({ runId: id, text: `${t('errorTitle')}: ${failure.message}` });
+          }
+        },
+        [],
+      );
+
       React.useEffect(() => {
         let alive = true;
         const tick = () => {
@@ -500,6 +531,23 @@ window.__ModuleLoader__.load({
           clearInterval(timer);
         };
       }, [load, refreshSeconds]);
+
+      // Opening the log shows the newest lines: the useful end of a run is the
+      // last step, not the header.
+      React.useEffect(() => {
+        const element = logRef.current;
+        if (element !== undefined && element !== null) element.scrollTop = element.scrollHeight;
+      }, [log]);
+
+      // While a run is in flight, the open log follows it instead of freezing on
+      // the frame that happened to be on screen when the button was pressed.
+      const runningRun = data?.running === null || data?.running === undefined ? undefined : data.running.runId;
+      const logRun = log === undefined ? undefined : log.runId;
+      React.useEffect(() => {
+        if (logRun === undefined || runningRun === undefined) return undefined;
+        const timer = setInterval(() => fetchLog(logRun), 2500);
+        return () => clearInterval(timer);
+      }, [logRun, runningRun, fetchLog]);
 
       const act = async (path, body, label) => {
         setBusy(label);
@@ -519,12 +567,7 @@ window.__ModuleLoader__.load({
           setLog(undefined);
           return;
         }
-        try {
-          const payload = await call(`/log?run=${encodeURIComponent(id)}&tail=400`);
-          setLog(payload.text === '' ? t('noLog') : payload.text);
-        } catch (failure) {
-          setLog(`${t('errorTitle')}: ${failure.message}`);
-        }
+        await fetchLog(id);
       };
 
       if (error !== undefined && data === undefined) {
@@ -618,7 +661,25 @@ window.__ModuleLoader__.load({
           note === undefined ? null : h('span', { style: styles.warn }, note),
         ),
 
-        log === undefined ? null : h('pre', { style: styles.logBox }, log),
+        log === undefined
+          ? null
+          : h(
+              'div',
+              { style: styles.logWrap },
+              h(
+                'div',
+                { style: styles.logBar },
+                h('span', { style: styles.cardLabel }, `${t('logTitle')} ${log.runId}`),
+                h(
+                  'div',
+                  { style: styles.row },
+                  running ? h('span', { style: styles.pill }, t('logFollowing')) : null,
+                  h('button', { type: 'button', style: styles.button, onClick: () => setLog(undefined) }, t('hideLog')),
+                ),
+              ),
+              h('pre', { style: styles.logBox, ref: logRef }, log.text),
+              h('p', { style: styles.note }, t('logHint')),
+            ),
 
         pending === null || pending === undefined
           ? null

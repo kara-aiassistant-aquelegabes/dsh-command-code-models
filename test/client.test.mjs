@@ -304,6 +304,31 @@ test('the page renders the last run, the changes and the configured models', asy
   assert.equal(root.props.style.height, '100%');
 });
 
+test('the log view keeps a readable height, anchors at the end and follows a running run', async () => {
+  const environment = runtime();
+  const client = await loadClient(environment.React);
+  const { ctx, slots } = hostContext();
+  client.apply(ctx, {});
+  const calls = [];
+  withFetch({ ...SUMMARY, running: { runId: 'run-1' } }, calls);
+  environment.mount(slots[1].component, { t: (key) => key, refreshSeconds: 30 });
+  await environment.flush();
+
+  const toggle = findAll(environment.snapshot(), (node) => node.type === 'button').find((node) => textOf(node) === 'viewLog');
+  assert.ok(toggle !== undefined, 'the page offers a log toggle');
+  toggle.props.onClick();
+  await environment.flush();
+
+  const tree = environment.snapshot();
+  const box = findAll(tree, (node) => node.type === 'pre')[0];
+  assert.ok(box !== undefined, 'the log renders');
+  assert.equal(box.props.style.height, '360px', 'a fixed height, not a maxHeight that a flex parent can squeeze');
+  assert.equal(box.props.style.flexShrink, 0);
+  assert.ok(box.props.ref !== undefined, 'the box is anchored so the view can scroll to the newest line');
+  assert.match(textOf(tree), /run-1/, 'the header names the run');
+  assert.ok(calls.some(([url]) => url.includes('/log?run=run-1')), 'the view asked for that run');
+});
+
 test('a seeded run says it predates the plugin once, and explains the missing diff', async () => {
   const environment = runtime();
   const client = await loadClient(environment.React);

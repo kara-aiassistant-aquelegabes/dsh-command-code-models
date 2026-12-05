@@ -36,17 +36,23 @@ model spends credit on that model's proofs, cents.
 
 ## The policy
 
-`additions-only` (default) writes a new model or a bigger context window. A
-removal, a smaller context window, a lost image input or a shorter effort ladder
-is staged and waits in the panel. A removal of a model that `agent-default-model`
-or the subagent allowlist names is held even under `all`, because applying it
-leaves a rule pointing at a model the route no longer serves.
+`additions-only` (default) writes the *merger* of the generated and live blocks.
+A new model enters. A removal, a smaller context window, a lost image input or a
+shorter effort ladder keeps its live value and is listed in the panel, with a
+button that reruns the refresh under `all` to accept the change. The merge is
+done by the generator (`04-gera-settings.mjs --merge`), so the patch still has one
+writer.
+
+A removal of a model that `agent-default-model` or the subagent allowlist names is
+kept by the merge anyway, and `all` refuses to write it, because applying leaves a
+rule pointing at a model the route no longer serves.
 
 | Diff | `additions-only` | `all` | `never` |
 |---|---|---|---|
 | only additions, or additive changes | applies | applies | staged |
-| removal, reduction, LOST capability | staged | applies | staged |
-| removal of a pinned model | staged | staged | staged |
+| removal or reduction, with something to add | applies, keeping the live values | applies | staged |
+| removal or reduction, nothing to add | nothing-to-add, no write | applies | staged |
+| removal of a pinned model | applies, pinning kept | staged | staged |
 
 ## Configuration
 

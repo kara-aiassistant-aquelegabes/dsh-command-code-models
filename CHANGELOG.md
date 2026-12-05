@@ -4,6 +4,20 @@ Every release is an annotated tag `v<version>` with a GitHub Release whose notes
 come from the matching section of this file. The profile pins
 `github:owner/repo#v<version>`, so the running code is always a named release.
 
+## 0.3.0 — 2026-12-05
+
+- `additions-only` now writes a *filtered* block instead of holding everything:
+  the generator merges the generated catalogue with the live one, so a new model
+  enters and every removal, smaller context window, lost image input or shorter
+  effort ladder keeps its live value. The write still happens through the single
+  patch writer.
+- The panel lists what the write kept, with the reason and a button that reruns
+  the refresh under the `all` policy to drop them.
+- A diff with nothing additive is no longer worth a write: it is recorded as
+  `nothing-to-add` and the profile is untouched.
+- `POST /run` accepts a one-shot `policy`, validated against the allowlist, so the
+  panel can drop kept models without changing the schedule first.
+
 ## 0.2.0 — 2026-12-05
 
 - The log view keeps a fixed height and refuses to shrink inside the page's flex

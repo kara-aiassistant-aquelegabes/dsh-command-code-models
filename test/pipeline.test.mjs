@@ -48,6 +48,71 @@ const BLOCK_WITH_REMOVAL = `llm-pi-ai:
       models: []
 `;
 
+const MIXED_PATCH = `- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      command-code-goat:
+        models:
+          - id: deepseek/deepseek-v4.1-flash-fast
+            name: DeepSeek V4.1 Flash Fast
+            contextWindow: 1000000
+            maxTokens: 131072
+            input:
+              - text
+          - id: dropped/model
+            name: Dropped Model
+            contextWindow: 200000
+            maxTokens: 8000
+            input:
+              - text
+`;
+
+const MIXED_BLOCK = `llm-pi-ai:
+  providers:
+    command-code-goat:
+      models:
+        - id: deepseek/deepseek-v4.1-flash-fast
+          name: DeepSeek V4.1 Flash Fast
+          contextWindow: 1000000
+          maxTokens: 131072
+          input:
+            - text
+        - id: brand/new-model
+          name: Brand New
+          contextWindow: 200000
+          maxTokens: 8000
+          input:
+            - text
+`;
+
+/** What the filtered write leaves in the profile: the block plus the model it kept. */
+const MIXED_APPLIED = `- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      command-code-goat:
+        models:
+          - id: deepseek/deepseek-v4.1-flash-fast
+            name: DeepSeek V4.1 Flash Fast
+            contextWindow: 1000000
+            maxTokens: 131072
+            input:
+              - text
+          - id: brand/new-model
+            name: Brand New
+            contextWindow: 200000
+            maxTokens: 8000
+            input:
+              - text
+          - id: dropped/model
+            name: Dropped Model
+            contextWindow: 200000
+            maxTokens: 8000
+            input:
+              - text
+`;
+
 function stub(file, body) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `#!/usr/bin/env node\n${body}\n`);
@@ -85,6 +150,13 @@ process.exit(Number(process.env.FAKE_REFRESH_EXIT ?? 0));`,
     `import fs from 'node:fs';
 const from=process.env.FAKE_APPLY_FROM;const to=process.env.FAKE_APPLY_TARGET;
 if(from&&to){fs.copyFileSync(from,to);console.log('applied');}
+// A filtered write also leaves its artifact behind, which the pipeline reads
+// back to know what the merge kept.
+const artifact=process.env.FAKE_MERGE_JSON;
+if(artifact&&process.argv.includes('--merge')){
+  fs.writeFileSync(process.env.FAKE_MERGE_TARGET, artifact);
+  console.log('mesclagem: artefato escrito');
+}
 process.exit(Number(process.env.FAKE_APPLY_EXIT ?? 0));`,
   );
   stub(path.join(toolkitDir, 'scripts', '06-verifica-dsh.mjs'), `console.log('verified');process.exit(0)`);
@@ -191,7 +263,7 @@ test('an addition is applied and the staged marker is cleared', async () => {
   assert.match(patch, /deepseek-v4\.2-pro/);
 });
 
-test('a removal under additions-only is staged and the profile is untouched', async () => {
+test('a removal with nothing to add is staged and the profile is untouched', async () => {
   const context = fixture({ block: BLOCK_WITH_REMOVAL, patch: PATCH });
   const patchBefore = fs.readFileSync(context.patchFile, 'utf8');
   const entry = await withEnv(
@@ -201,7 +273,7 @@ test('a removal under additions-only is staged and the profile is untouched', as
   assert.equal(entry.status, 'ok');
   assert.equal(entry.staged, true);
   assert.equal(entry.applied, null);
-  assert.equal(entry.decision.reason, 'pinned-model');
+  assert.equal(entry.decision.reason, 'nothing-to-add');
   assert.equal(fs.readFileSync(context.patchFile, 'utf8'), patchBefore);
   const pending = JSON.parse(fs.readFileSync(context.pendingFile, 'utf8'));
   assert.equal(pending.runId, entry.id);
@@ -217,6 +289,39 @@ test('policy never stages even a pure addition', async () => {
   );
   assert.equal(entry.staged, true);
   assert.equal(entry.decision.reason, 'policy-never');
+});
+
+test('an addition with a removal is written filtered and records what it kept', async () => {
+  const context = fixture({ block: MIXED_BLOCK, patch: MIXED_PATCH });
+  const applied = path.join(context.root, 'applied.yaml');
+  fs.writeFileSync(applied, MIXED_APPLIED);
+  const entry = await withEnv(
+    {
+      FAKE_DRIFT_EXIT: 1,
+      FAKE_DRIFT_JSON: '{"needsAction":1}',
+      FAKE_REFRESH_EXIT: 0,
+      FAKE_APPLY_EXIT: 0,
+      FAKE_APPLY_FROM: applied,
+      FAKE_APPLY_TARGET: context.patchFile,
+      FAKE_MERGE_TARGET: path.join(context.root, 'toolkit', 'dados', 'bloco-aplicado.json'),
+      FAKE_MERGE_JSON: JSON.stringify({
+        counts: { merged: 3, kept: 1, reduced: 0 },
+        routes: { 'command-code-goat': 3 },
+        kept: [{ id: 'dropped/model', route: 'command-code-goat', why: 'the plan no longer lists it' }],
+        reduced: [],
+      }),
+    },
+    () => context.pipeline.start({ mode: 'refresh' }),
+  );
+  assert.equal(entry.status, 'ok');
+  assert.equal(entry.applied, true);
+  assert.equal(entry.filtered, true);
+  assert.equal(entry.decision.reason, 'filtered');
+  assert.deepEqual(entry.kept.map((item) => item.id), ['dropped/model']);
+  assert.equal(entry.error, null, 'the kept model made the route counts match what was written');
+  const patch = fs.readFileSync(context.patchFile, 'utf8');
+  assert.match(patch, /brand\/new-model/);
+  assert.match(patch, /dropped\/model/, 'the model the plan dropped is still in the profile');
 });
 
 test('a failing refresh stops before the comparison and records the exit', async () => {

@@ -168,7 +168,26 @@ test('a manual run is accepted, named by an allowlist and started once', async (
     headers: { 'content-type': 'application/json' },
   });
   assert.equal(res.statusCode, 202);
-  assert.deepEqual(context.calls.at(-1), ['start', { mode: 'check', trigger: 'manual' }]);
+  assert.deepEqual(context.calls.at(-1), ['start', { mode: 'check', trigger: 'manual', policy: undefined }]);
+});
+
+test('a run may carry a one-shot policy, and only from the allowlist', async () => {
+  const context = fixture();
+  const bad = await call(context.handler, {
+    url: '/command-code-models/run',
+    method: 'POST',
+    body: { mode: 'refresh', policy: 'delete-everything' },
+  });
+  assert.equal(bad.statusCode, 400);
+
+  const res = await call(context.handler, {
+    url: '/command-code-models/run',
+    method: 'POST',
+    body: { mode: 'refresh', policy: 'all' },
+  });
+  assert.equal(res.statusCode, 202);
+  assert.equal(res.json().policy, 'all');
+  assert.deepEqual(context.calls.at(-1), ['start', { mode: 'refresh', trigger: 'manual', policy: 'all' }]);
 });
 
 test('a run while one is in flight is a conflict', async () => {

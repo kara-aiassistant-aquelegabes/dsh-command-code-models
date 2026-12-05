@@ -55,12 +55,17 @@ window.__ModuleLoader__.load({
       inSync: 'The plan and the configured routes agree; a check costs no credit.',
       held: 'Held for you',
       heldBody: 'The generated block is staged and the profile was not touched. Applying it changes what the model picker serves.',
+      heldModels: 'Kept in the profile',
+      heldModelsBody: 'These models left the plan and are still served, because the filtered write preserves whatever would have been removed. Choosing one returns the provider error until they are dropped.',
+      heldDrop: 'Drop them from the profile',
+      filtered: 'filtered',
+      nothingToAdd: 'Nothing new to add: the generated block would only remove models, so the profile was left as it is.',
       applyAnyway: 'Apply anyway',
       discard: 'Discard',
       applied: 'applied',
       staged: 'staged',
       policy: 'Policy',
-      policyAdditions: 'additions only',
+      policyAdditions: 'additions only (keeps the rest)',
       policyAll: 'everything',
       policyNever: 'never apply',
       models: 'Configured models',
@@ -133,7 +138,7 @@ window.__ModuleLoader__.load({
       weekday5: 'Friday',
       weekday6: 'Saturday',
       hintPolicy:
-        'Additions only writes a new model or a bigger context window. A removal, a smaller context window or a lost capability waits for you here, and a removal of a model the default or the subagent allowlist uses always waits.',
+        'Additions only writes the merger of the generated and live blocks: a new model enters, and a removal, a smaller context window or a lost capability keeps the live value. What is kept stays listed in the panel with a button to drop it. Everything applies the generated block as it stands, except the removal of a model the default or the subagent allowlist names.',
     };
 
     const ptBR = {
@@ -166,12 +171,17 @@ window.__ModuleLoader__.load({
       inSync: 'O plano e as rotas configuradas estão de acordo; uma checagem não gasta crédito.',
       held: 'Retido para você',
       heldBody: 'O bloco gerado está estagiado e o perfil não foi tocado. Aplicar muda o que o seletor de modelos serve.',
+      heldModels: 'Mantidos no perfil',
+      heldModelsBody: 'Estes modelos saíram do plano e continuam sendo servidos, porque a escrita filtrada preserva o que seria removido. Escolher um deles devolve erro do provedor até que sejam descartados.',
+      heldDrop: 'Descartar do perfil',
+      filtered: 'filtrada',
+      nothingToAdd: 'Nada novo a incluir: o bloco gerado só removeria modelos, então o perfil ficou como está.',
       applyAnyway: 'Aplicar mesmo assim',
       discard: 'Descartar',
       applied: 'aplicado',
       staged: 'estagiado',
       policy: 'Política',
-      policyAdditions: 'só adições',
+      policyAdditions: 'só adições (preserva o resto)',
       policyAll: 'tudo',
       policyNever: 'nunca aplicar',
       models: 'Modelos configurados',
@@ -243,7 +253,7 @@ window.__ModuleLoader__.load({
       weekday5: 'sexta',
       weekday6: 'sábado',
       hintPolicy:
-        'Só adições grava modelo novo ou contexto maior. Remoção, contexto menor ou capacidade perdida esperam você aqui, e a remoção de um modelo usado pelo default ou pela allowlist do subagente sempre espera.',
+        'Só adições grava a fusão entre o bloco gerado e o vivo: modelo novo entra, e remoção, contexto menor ou capacidade perdida mantêm o valor vivo. O que foi mantido fica listado no painel com um botão para descartar. Tudo grava o bloco gerado como está, exceto a remoção de um modelo usado pelo default ou pela allowlist do subagente.',
     };
 
     const styles = {
@@ -589,6 +599,7 @@ window.__ModuleLoader__.load({
       const running = data.running !== null && data.running !== undefined;
       const models = Array.isArray(data.models) ? data.models : [];
       const pending = data.pending;
+      const held = Array.isArray(data.held) ? data.held : [];
 
       const filtered = models.filter((model) => {
         if (query.trim().length === 0) return true;
@@ -694,6 +705,34 @@ window.__ModuleLoader__.load({
                 { style: styles.row },
                 h('button', { type: 'button', style: styles.buttonPrimary, disabled: busy !== undefined || running, onClick: () => act('/pending', { action: 'apply' }, 'apply') }, t('applyAnyway')),
                 h('button', { type: 'button', style: styles.button, disabled: busy !== undefined, onClick: () => act('/pending', { action: 'discard' }, 'discard') }, t('discard')),
+              ),
+            ),
+
+        held.length === 0
+          ? null
+          : h(
+              'div',
+              { style: styles.banner, 'data-command-code-models-held': true },
+              h('strong', null, `${t('heldModels')} (${held.length})`),
+              h('span', { style: styles.note }, t('heldModelsBody')),
+              ...held
+                .slice(0, 20)
+                .map((item, index) =>
+                  h('div', { key: `kept-${index}`, style: styles.mono }, `- ${item.id} · ${item.route}${item.why === undefined ? '' : ` · ${item.why}`}`),
+                ),
+              h(
+                'div',
+                { style: styles.row },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    style: styles.buttonPrimary,
+                    disabled: busy !== undefined || running,
+                    onClick: () => act('/run', { mode: 'refresh', policy: 'all' }, 'drop'),
+                  },
+                  t('heldDrop'),
+                ),
               ),
             ),
 
@@ -821,6 +860,7 @@ window.__ModuleLoader__.load({
       parts.push(t(STATUS_LABEL[last.status] === undefined ? last.status : t(STATUS_LABEL[last.status])));
       if (last.applied === true) parts.push(t('applied'));
       else if (last.staged === true) parts.push(t('staged'));
+      if (last.filtered === true) parts.push(t('filtered'));
       return parts.filter(Boolean).join(' · ');
     }
 
@@ -835,6 +875,7 @@ window.__ModuleLoader__.load({
       if (last.seeded === true) return t('noDiffRecorded');
       const reason = last.decision?.reason;
       if (reason === 'in-sync') return t('inSync');
+      if (reason === 'nothing-to-add') return t('nothingToAdd');
       if (last.mode === 'check') return t('checkOnly');
       if (last.mode === 'apply') return t('appliedOnRequest');
       if (last.status === 'failed') return last.error ?? t('statusFailed');

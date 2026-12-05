@@ -147,7 +147,7 @@ test('a model present only in the generated block is an addition', () => {
   assert.equal(diff.added[0].route, 'command-code-goat');
   assert.equal(diff.removed.length, 0);
   assert.equal(diff.destructive.length, 0);
-  assert.deepEqual(decide({ diff, policy: 'additions-only' }), { apply: true, reason: 'nothing-removed' });
+  assert.deepEqual(decide({ diff, policy: 'additions-only' }), { apply: true, reason: 'nothing-removed', merge: true });
 });
 
 test('a model the provider dropped is destructive and names its owner', () => {
@@ -159,19 +159,39 @@ test('a model the provider dropped is destructive and names its owner', () => {
   const removed = diff.removed.find((item) => item.id === 'z-ai/glm-5.3-flashx');
   assert.deepEqual(removed.pinnedBy, ['subagent-model-selection-settings']);
   assert.equal(diff.destructive[0].kind, 'pinned');
-  assert.deepEqual(decide({ diff, policy: 'additions-only' }), { apply: false, reason: 'pinned-model' });
+  // The filtered write keeps the pinned model, so whatever else is newer still enters.
+  assert.deepEqual(decide({ diff, policy: 'additions-only' }), { apply: true, reason: 'filtered', merge: true });
+  // Writing the generated block whole would drop it, so `all` refuses.
   assert.deepEqual(decide({ diff, policy: 'all' }), { apply: false, reason: 'pinned-model' });
 });
 
-test('a removal nobody points at still needs approval under additions-only', () => {
-  const generated = generatedProviders(BLOCK);
+test('a removal with nothing to add is not worth a write', () => {
+  // Start from the live block, so the only difference is the removal.
+  const generated = structuredClone(liveProviders(PATCH));
   generated['command-code-goat-claude'].models = [];
   const diff = diffCatalog({ generated, live: liveProviders(PATCH), pinned: pinnedReferences(PATCH) });
+  assert.equal(diff.added.length, 0);
   assert.equal(diff.removed[0].id, 'claude-sonnet-5-5');
   assert.equal(diff.destructive[0].kind, 'removed');
-  assert.deepEqual(decide({ diff, policy: 'additions-only' }), { apply: false, reason: 'destructive-change' });
+  assert.deepEqual(decide({ diff, policy: 'additions-only' }), { apply: false, reason: 'nothing-to-add' });
   assert.deepEqual(decide({ diff, policy: 'all' }), { apply: true, reason: 'policy-all' });
   assert.deepEqual(decide({ diff, policy: 'never' }), { apply: false, reason: 'policy-never' });
+});
+
+test('a removal plus an addition is written filtered, keeping what left the plan', () => {
+  const generated = structuredClone(liveProviders(PATCH));
+  generated['command-code-goat-claude'].models = [];
+  generated['command-code-goat'].models.push({
+    id: 'brand/new-model',
+    name: 'Brand New',
+    contextWindow: 200000,
+    maxTokens: 8192,
+    input: ['text'],
+  });
+  const diff = diffCatalog({ generated, live: liveProviders(PATCH), pinned: pinnedReferences(PATCH) });
+  assert.equal(diff.added.length, 1);
+  assert.equal(diff.removed.length, 1);
+  assert.deepEqual(decide({ diff, policy: 'additions-only' }), { apply: true, reason: 'filtered', merge: true });
 });
 
 test('a smaller context window counts as a reduction, a bigger one does not', () => {
@@ -199,7 +219,9 @@ test('losing image input or an effort rung is destructive', () => {
   noRung['command-code-goat'].models[0].reasoningEfforts = { off: 'off' };
   const ladderDiff = diffCatalog({ generated: noRung, live: liveProviders(PATCH), pinned: pinnedReferences(PATCH) });
   assert.ok(ladderDiff.destructive.some((item) => item.kind === 'effort-lost'));
-  assert.deepEqual(decide({ diff: ladderDiff, policy: 'additions-only' }).reason, 'destructive-change');
+  // The addition in the block is still worth writing; the lost rung stays live.
+  assert.equal(decide({ diff: ladderDiff, policy: 'additions-only' }).reason, 'filtered');
+  assert.equal(decide({ diff: ladderDiff, policy: 'additions-only' }).merge, true);
 });
 
 test('a renamed display name is a change, never a blocker', () => {

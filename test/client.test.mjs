@@ -357,6 +357,38 @@ test('a seeded run says it predates the plugin once, and explains the missing di
   assert.doesNotMatch(text, /nothingChanged/);
 });
 
+test('the page lists what a filtered write kept, and offers to drop it', async () => {
+  const environment = runtime();
+  const client = await loadClient(environment.React);
+  const { ctx, slots } = hostContext();
+  client.apply(ctx, {});
+  const calls = [];
+  const filtered = {
+    ...SUMMARY,
+    held: [{ id: 'dropped/model', route: 'command-code-goat', why: 'the plan no longer lists it' }],
+    lastRun: { ...SUMMARY.lastRun, filtered: true, applied: true },
+  };
+  withFetch(filtered, calls);
+  environment.mount(slots[1].component, { t: (key) => key, refreshSeconds: 30 });
+  await environment.flush();
+
+  const tree = environment.snapshot();
+  const text = textOf(tree);
+  assert.match(text, /heldModels/);
+  assert.match(text, /dropped\/model/, 'the kept model is named');
+  assert.match(text, /filtered/, 'the run note says the write was filtered');
+  const banner = findAll(tree, (node) => node.props?.['data-command-code-models-held'] === true)[0];
+  assert.ok(banner !== undefined, 'the banner is its own element');
+
+  const drop = findAll(banner, (node) => node.type === 'button').find((node) => textOf(node) === 'heldDrop');
+  assert.ok(drop !== undefined, 'the banner carries the action');
+  drop.props.onClick();
+  await environment.flush();
+  const posted = calls.find(([url, method]) => url.endsWith('/run') && method === 'POST');
+  assert.ok(posted !== undefined, 'the action starts a run');
+  assert.deepEqual(JSON.parse(posted[2]), { mode: 'refresh', policy: 'all' });
+});
+
 test('the page shows the held block with its reason and both actions', async () => {
   const environment = runtime();
   const client = await loadClient(environment.React);

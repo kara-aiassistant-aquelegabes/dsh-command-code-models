@@ -81,16 +81,26 @@ mount, never resumed.
 
 ## Install
 
+From a checkout of this repository, in the profile directory:
+
 ```sh
-node /app/data/command-code/plugin/scripts/install.mjs --dry-run   # what it would change
-node /app/data/command-code/plugin/scripts/install.mjs             # link, declare, override
+cd /root/.dsh/profiles/web
+node /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js plugin --profile web add link:$PWD/../path/to/dsh-command-code-models
+node scripts/install.mjs --dry-run   # what it would change
+node scripts/install.mjs             # declare the bundle, set the override, verify
 ```
 
-It runs `dsh plugin --profile web add link:<this directory>`, appends the bundle
-to `dsh.profile.bundles`, sets `schedule.enabled: false` in the profile patch so
-the first boot does not start a refresh on its own, and verifies the row in
-`--dump-config`. Then restart `dsh web`; a restart ends the sessions running in
-the host.
+Or straight from GitHub, without an npm release:
+
+```sh
+cd /root/.dsh/profiles/web
+node /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js plugin --profile web add github:kara-aiassistant-aquelegabes/dsh-command-code-models
+```
+
+`scripts/install.mjs` appends the bundle to `dsh.profile.bundles`, sets
+`schedule.enabled: false` in the profile patch so the first boot does not start a
+refresh on its own, and verifies the row in `--dump-config`. Then restart
+`dsh web`; a restart ends the sessions running in the host.
 
 The bundle needs the web profile: it depends on `webServer`, which the headless
 profile does not mount. Turn the schedule on from the form once a manual check

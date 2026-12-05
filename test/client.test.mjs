@@ -296,6 +296,40 @@ test('the page renders the last run, the changes and the configured models', asy
   assert.match(text, /claude-sonnet-5-5/, 'the configured models are listed');
   assert.match(text, /deepseek\/deepseek-v4\.1-flash-fast/);
   assert.ok(calls.some(([url, method]) => url.endsWith('/seen') && method === 'POST'), 'opening the page clears the unread dot');
+  // `main` panels sit in a track that clips overflow, so the page must own its
+  // scroll container or everything below the fold is unreachable.
+  const root = findAll(tree, (node) => node.props?.['data-command-code-models-panel'] === true)[0];
+  assert.ok(root !== undefined, 'the page renders its root element');
+  assert.equal(root.props.style.overflow, 'auto');
+  assert.equal(root.props.style.height, '100%');
+});
+
+test('a seeded run says it predates the plugin once, and explains the missing diff', async () => {
+  const environment = runtime();
+  const client = await loadClient(environment.React);
+  const { ctx, slots } = hostContext();
+  client.apply(ctx, {});
+  const seeded = {
+    ...SUMMARY,
+    lastRun: {
+      ...SUMMARY.lastRun,
+      id: 'seed-x',
+      trigger: 'pre-existing',
+      seeded: true,
+      applied: null,
+      staged: false,
+      diff: null,
+      decision: null,
+    },
+    runs: [],
+  };
+  withFetch(seeded, []);
+  environment.mount(slots[1].component, { t: (key) => key, refreshSeconds: 30 });
+  await environment.flush();
+  const text = textOf(environment.snapshot());
+  assert.equal((text.match(/triggerPre/g) ?? []).length, 1, 'the trigger label is not repeated');
+  assert.match(text, /noDiffRecorded/);
+  assert.doesNotMatch(text, /nothingChanged/);
 });
 
 test('the page shows the held block with its reason and both actions', async () => {

@@ -90,12 +90,21 @@ node scripts/install.mjs --dry-run   # what it would change
 node scripts/install.mjs             # declare the bundle, set the override, verify
 ```
 
-Or straight from GitHub, without an npm release:
+Or straight from GitHub, without an npm release, pinned to a commit so a push to
+the default branch cannot swap the code under a running host:
 
 ```sh
 cd /root/.dsh/profiles/web
-node /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js plugin --profile web add github:kara-aiassistant-aquelegabes/dsh-command-code-models
+node /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js plugin --profile web add \
+  'github:kara-aiassistant-aquelegabes/dsh-command-code-models#<commit-sha>'
+pnpm install
 ```
+
+`dsh plugin ... add` only edits the manifest; `pnpm install` is what fetches the
+tarball into `node_modules`, and the lockfile records the resolved codeload URL.
+Bumping the pin is the same flow: commit, push, new SHA in the dependency,
+`pnpm install`, restart. This is the arrangement the container runs today, with
+the SHA of the commit that published this file.
 
 `scripts/install.mjs` appends the bundle to `dsh.profile.bundles`, sets
 `schedule.enabled: false` in the profile patch so the first boot does not start a

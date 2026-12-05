@@ -1,0 +1,123 @@
+# Command Code models for DSH
+
+Puts the Command Code model catalogue on a schedule inside DeepSeek Harness: a
+sidebar panel with when the catalogue was last refreshed and what entered it, and
+a configuration form that edits when the refresh runs.
+
+It does not replace the routine, it drives it. The collection, the per-model
+proofs and the generator stay in `/app/data/command-code`, and the drift check
+and the wrapper stay in the `command-code-models` skill. This bundle sequences
+those scripts, decides whether the generated block may be written, and records
+what each run did.
+
+## What it answers
+
+| Question | Where |
+|---|---|
+| When did the catalogue last change, and what entered? | sidebar panel, "Last refresh" and "Changes" |
+| What does the provider serve today? | the panel's model table, read from the live profile patch |
+| When does it run next? | the panel header, and the form in Settings → Plugins |
+| Why was nothing applied? | the held-block banner names the model, the reduction and the rule that uses it |
+
+## The run
+
+1. `drift.mjs --json`. Free: two GET requests, no credit. Exit 0 means the plan
+   and the configured routes agree, and the run stops here.
+2. `refresh.mjs` without `--apply`: collect, prove only the models without a
+   proof, catalogue, dialects, generate the block, regenerate the report.
+3. Compare the generated block with the live `llm-pi-ai` block: added, removed,
+   changed, and which removals are pinned.
+4. Apply only when the policy allows it, through `04-gera-settings.mjs --apply`,
+   which validates against the adapter schema, backs the patch up and proves the
+   result with `--dump-config`.
+
+In steady state a run costs nothing and takes seconds. A run that finds a new
+model spends credit on that model's proofs, cents.
+
+## The policy
+
+`additions-only` (default) writes a new model or a bigger context window. A
+removal, a smaller context window, a lost image input or a shorter effort ladder
+is staged and waits in the panel. A removal of a model that `agent-default-model`
+or the subagent allowlist names is held even under `all`, because applying it
+leaves a rule pointing at a model the route no longer serves.
+
+| Diff | `additions-only` | `all` | `never` |
+|---|---|---|---|
+| only additions, or additive changes | applies | applies | staged |
+| removal, reduction, LOST capability | staged | applies | staged |
+| removal of a pinned model | staged | staged | staged |
+
+## Configuration
+
+Every field is volatile, so a change applies without remounting the plugin. The
+form lives on the Plugins page (row `command-code-models`) and writes the profile
+patch override.
+
+| Field | Meaning |
+|---|---|
+| `schedule.enabled` | run on the schedule at all |
+| `schedule.weekday`, `schedule.time`, `schedule.timeZone` | local wall clock of the weekly run |
+| `schedule.catchUp` | run once after a window the harness was down for |
+| `schedule.policy` | what an automatic run may apply |
+| `run.prove` | prove new models against the endpoint (off makes a refresh free and useless for new models) |
+| `run.timeoutMinutes` | per-step timeout |
+| `run.verifyAfterApply` | one real harness session per route after applying |
+| `paths.*` | toolkit, profiles, profile, state directory |
+| `panel.refreshSeconds` | how often the open panel re-reads |
+
+## State
+
+Everything the panel shows comes from `$DSH_HOME/command-code-models/`:
+
+- `runs.ndjson`, one line per run: trigger, mode, steps with exit codes, drift
+  summary, diff, decision, applied, error. Capped and trimmed.
+- `pending.json`, the staged block's diff and the reason it was held.
+- `logs/<run>.log`, the raw output of every script in the run.
+- `seen.json`, the unread marker of the sidebar dot.
+
+A run that started and never finished is recorded as `interrupted` on the next
+mount, never resumed.
+
+## Install
+
+```sh
+node /app/data/command-code/plugin/scripts/install.mjs --dry-run   # what it would change
+node /app/data/command-code/plugin/scripts/install.mjs             # link, declare, override
+```
+
+It runs `dsh plugin --profile web add link:<this directory>`, appends the bundle
+to `dsh.profile.bundles`, sets `schedule.enabled: false` in the profile patch so
+the first boot does not start a refresh on its own, and verifies the row in
+`--dump-config`. Then restart `dsh web`; a restart ends the sessions running in
+the host.
+
+The bundle needs the web profile: it depends on `webServer`, which the headless
+profile does not mount. Turn the schedule on from the form once a manual check
+has proved the pipeline.
+
+Peer resolution uses the local `node_modules/@deepseek-ai/schemastery` symlink to
+the host's copy, the same arrangement the other local bundles use; the directory
+is git-ignored and survives a container recreate.
+
+## Tests
+
+```sh
+node --test test/*.test.mjs
+```
+
+61 tests: schedule arithmetic across a DST transition, the policy matrix, the run
+log with its caps and interrupted detection, the pipeline against stub scripts
+(order, exit propagation, timeout, concurrency), the HTTP surface (origin check,
+body cap, allowlist, 409), and the three client slots rendered against a real
+payload.
+
+## Limits
+
+- The panel reads the `web` profile only; a deployment that serves another profile
+  sets `paths.profile`.
+- The proofs step can take minutes; the run is a child process with a per-step
+  timeout, and the panel follows it instead of blocking.
+- A patch applied while a turn is in flight is picked up between turns by the
+  live patch reload; the default schedule is 03:00 for that reason.
+- Nothing here is published to npm; the repository is local.

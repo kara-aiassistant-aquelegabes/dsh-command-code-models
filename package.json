@@ -1,0 +1,63 @@
+{
+  "name": "@kara/dsh-command-code-models",
+  "version": "0.1.0",
+  "description": "Scheduled, proof-based refresh of the Command Code plan model catalog in DeepSeek Harness: a panel with the last run and the models that entered, and a form to edit when the refresh runs.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "lib",
+    "scripts",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "command-code",
+    "models",
+    "catalog",
+    "schedule",
+    "provider"
+  ],
+  "license": "MIT",
+  "author": "Kara AI Assistant <aiassistantkara@gmail.com>",
+  "contributors": [
+    "Gabriel Santos <gabe.santos1@outlook.com> (https://github.com/aquelegabes)"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kara-aiassistant-aquelegabes/dsh-command-code-models.git"
+  },
+  "homepage": "https://github.com/kara-aiassistant-aquelegabes/dsh-command-code-models#readme",
+  "bugs": {
+    "url": "https://github.com/kara-aiassistant-aquelegabes/dsh-command-code-models/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "*"
+  }
+}

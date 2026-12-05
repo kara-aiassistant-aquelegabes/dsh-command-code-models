@@ -144,19 +144,102 @@ export function install({ profile = 'web', dryRun = false, dshHome, pluginDir, r
   return { dryRun: false, profile, pluginDir: dir, appears, steps, ok: appears && dump.status === 0 };
 }
 
+/**
+ * The `github:owner/repo` slug of this package, from its `repository.url`.
+ *
+ * @param {object} pkg - parsed package.json
+ * @returns {string | undefined}
+ */
+export function repositorySlug(pkg) {
+  const url = pkg?.repository?.url;
+  if (typeof url !== 'string') return undefined;
+  const match = url.match(/github\.com[/:]([^/]+)\/([^/#]+?)(?:\.git)?(?:#.*)?$/);
+  if (match === null) return undefined;
+  return `${match[1]}/${match[2]}`;
+}
+
+/**
+ * The newest release tag of a checkout, or `v<version>` when the tree is not a
+ * git repository.
+ *
+ * @param {string} dir @param {string} version @param {Function} [run]
+ * @returns {string | undefined}
+ */
+export function latestTag(dir, version, run = spawnSync) {
+  const described = run('git', ['-C', dir, 'describe', '--tags', '--abbrev=0'], { encoding: 'utf8' });
+  if (described?.status === 0) {
+    const tag = String(described.stdout ?? '').trim();
+    if (tag.length > 0) return tag;
+  }
+  return typeof version === 'string' && version.length > 0 ? `v${version}` : undefined;
+}
+
+/**
+ * Pin the profile's dependency to a release tag, so the host runs a named
+ * release and updating is a tag change plus `pnpm install`.
+ *
+ * A moving branch would be shorter to write and worse to run: it lets a push
+ * change the code of a component that writes the profile on a schedule.
+ *
+ * @param {object} options
+ * @param {string} [options.profile]
+ * @param {string} [options.tag] - defaults to the checkout's newest tag
+ * @param {boolean} [options.dryRun]
+ * @param {string} [options.dshHome]
+ * @param {string} [options.pluginDir]
+ * @param {Function} [options.run]
+ */
+export function pin({ profile = 'web', tag, dryRun = false, dshHome, pluginDir, run = spawnSync } = {}) {
+  const home = dshHome ?? process.env.DSH_HOME ?? path.join(os.homedir(), '.dsh');
+  const dir = pluginDir ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const manifestFile = path.join(home, 'profiles', profile, 'package.json');
+  if (!fs.existsSync(manifestFile)) throw new Error(`profile "${profile}" has no package.json at ${manifestFile}`);
+
+  const pkg = readJson(path.join(dir, 'package.json'));
+  const slug = repositorySlug(pkg);
+  if (slug === undefined) throw new Error(`${dir}/package.json carries no github repository url`);
+  const release = tag ?? latestTag(dir, pkg.version, run);
+  if (release === undefined) throw new Error('no release tag: tag the checkout first');
+
+  const specifier = `github:${slug}#${release}`;
+  const manifest = readJson(manifestFile);
+  const before = manifest.dependencies?.[BUNDLE];
+  if (before === specifier) return { changed: false, specifier, before, profile, dryRun };
+  const next = {
+    ...manifest,
+    dependencies: { ...(manifest.dependencies ?? {}), [BUNDLE]: specifier },
+  };
+  if (dryRun === false) {
+    fs.copyFileSync(manifestFile, `${manifestFile}.bak-pin`);
+    fs.writeFileSync(manifestFile, `${JSON.stringify(next, null, 2)}\n`);
+  }
+  return { changed: true, specifier, before: before ?? null, profile, dryRun };
+}
+
 const invoked = process.argv[1] === undefined ? '' : path.resolve(process.argv[1]);
 if (invoked === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const profileArg = argv.find((argument) => argument.startsWith('--profile='));
+  const tagArg = argv.find((argument) => argument.startsWith('--tag='));
+  const profile = profileArg === undefined ? 'web' : profileArg.slice('--profile='.length);
   const dryRun = argv.includes('--dry-run');
+  const tag = tagArg === undefined ? undefined : tagArg.slice('--tag='.length);
   try {
-    const result = install({ profile: profileArg === undefined ? 'web' : profileArg.slice('--profile='.length), dryRun });
-    console.log(JSON.stringify(result, null, 2));
-    if (dryRun === false && result.ok === false) {
-      console.error('\nthe bundle is installed but the composed profile does not list the row; read the dump above.');
-      process.exit(1);
+    if (argv.includes('--pin')) {
+      const result = pin({ profile, tag, dryRun });
+      console.log(JSON.stringify(result, null, 2));
+      if (result.changed && dryRun === false) {
+        console.log('\nnow run `pnpm -C ~/.dsh/profiles/' + profile + ' install`, then restart `dsh web`.');
+      }
+    } else {
+      const result = install({ profile, dryRun });
+      console.log(JSON.stringify(result, null, 2));
+      if (dryRun === false && result.ok === false) {
+        console.error('\nthe bundle is installed but the composed profile does not list the row; read the dump above.');
+        process.exit(1);
+      }
+      if (dryRun === false) console.log('\nrestart `dsh web` to load the bundle. A restart ends the sessions running in it.');
     }
-    if (dryRun === false) console.log('\nrestart `dsh web` to load the bundle. A restart ends the sessions running in it.');
   } catch (error) {
     console.error(`error: ${error?.message ?? error}`);
     process.exit(1);

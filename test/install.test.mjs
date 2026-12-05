@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BUNDLE, ensureBundle, ensureOverride, install } from '../scripts/install.mjs';
+import { BUNDLE, ensureBundle, ensureOverride, install, latestTag, pin, repositorySlug } from '../scripts/install.mjs';
 
 test('the bundle is declared once, at the end of the list', () => {
   const manifest = { dsh: { profile: { bundles: ['@deepseek-ai/dsh-base'], patchReload: 'live' } }, dependencies: {} };
@@ -71,4 +71,67 @@ test('a dry run reports what it would do and writes nothing', () => {
 test('a missing profile is refused before anything runs', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-install-empty-'));
   assert.throws(() => install({ dryRun: true, dshHome: home, profile: 'nope' }), /no package.json/);
+});
+
+test('the repository slug comes from package.json and only from GitHub', () => {
+  assert.equal(repositorySlug({ repository: { url: 'git+https://github.com/o/r.git' } }), 'o/r');
+  assert.equal(repositorySlug({ repository: { url: 'https://github.com/o/r' } }), 'o/r');
+  assert.equal(repositorySlug({ repository: { url: 'git+ssh://git@github.com/o/r.git' } }), 'o/r');
+  assert.equal(repositorySlug({ repository: { url: 'https://gitlab.com/o/r.git' } }), undefined);
+  assert.equal(repositorySlug({}), undefined);
+});
+
+test('the newest tag wins, and a checkout outside git falls back to the version', () => {
+  const tagged = () => ({ status: 0, stdout: 'v1.4.2\n' });
+  assert.equal(latestTag('/tmp/x', '1.4.2', tagged), 'v1.4.2');
+  const untagged = () => ({ status: 128, stdout: '' });
+  assert.equal(latestTag('/tmp/x', '0.3.0', untagged), 'v0.3.0');
+  const empty = () => ({ status: 128, stdout: '' });
+  assert.equal(latestTag('/tmp/x', '', empty), undefined);
+});
+
+test('pin writes the release tag into the profile, and a dry run does not', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-pin-'));
+  const profileDir = path.join(home, 'profiles', 'web');
+  fs.mkdirSync(profileDir, { recursive: true });
+  const manifestFile = path.join(profileDir, 'package.json');
+  fs.writeFileSync(
+    manifestFile,
+    JSON.stringify({ dsh: { profile: { bundles: [BUNDLE] } }, dependencies: { [BUNDLE]: 'link:/somewhere' } }, null, 2),
+  );
+  const pluginDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-pin-plugin-'));
+  fs.writeFileSync(
+    path.join(pluginDir, 'package.json'),
+    JSON.stringify({ name: BUNDLE, version: '0.2.0', repository: { url: 'git+https://github.com/o/r.git' } }),
+  );
+  const run = () => ({ status: 0, stdout: 'v0.2.0\n' });
+
+  const dry = pin({ dryRun: true, dshHome: home, pluginDir, profile: 'web', run });
+  assert.equal(dry.changed, true);
+  assert.equal(dry.specifier, `github:o/r#v0.2.0`);
+  assert.equal(dry.before, 'link:/somewhere');
+  assert.equal(JSON.parse(fs.readFileSync(manifestFile, 'utf8')).dependencies[BUNDLE], 'link:/somewhere', 'a dry run writes nothing');
+
+  const applied = pin({ dryRun: false, dshHome: home, pluginDir, profile: 'web', run });
+  assert.equal(applied.changed, true);
+  assert.equal(JSON.parse(fs.readFileSync(manifestFile, 'utf8')).dependencies[BUNDLE], 'github:o/r#v0.2.0');
+  assert.equal(fs.existsSync(`${manifestFile}.bak-pin`), true, 'the previous manifest is kept');
+
+  const again = pin({ dryRun: false, dshHome: home, pluginDir, profile: 'web', run });
+  assert.equal(again.changed, false, 'pinning the same release is a no-op');
+});
+
+test('pin refuses a checkout with no tag and a package with no repository', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-pin-bad-'));
+  fs.mkdirSync(path.join(home, 'profiles', 'web'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'profiles', 'web', 'package.json'), JSON.stringify({ dependencies: {} }));
+  const pluginDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-pin-bad-plugin-'));
+  fs.writeFileSync(path.join(pluginDir, 'package.json'), JSON.stringify({ name: BUNDLE, version: '' }));
+  const noGit = () => ({ status: 128, stdout: '' });
+  assert.throws(() => pin({ dshHome: home, pluginDir, run: noGit }), /no github repository url/);
+  fs.writeFileSync(
+    path.join(pluginDir, 'package.json'),
+    JSON.stringify({ name: BUNDLE, repository: { url: 'git+https://github.com/o/r.git' } }),
+  );
+  assert.throws(() => pin({ dshHome: home, pluginDir, run: noGit }), /no release tag/);
 });

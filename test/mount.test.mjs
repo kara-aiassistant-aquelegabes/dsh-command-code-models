@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { resetLiveConfig } from '../lib/live.js';
 
 /**
  * Mount check against the real deployment.
@@ -22,10 +23,20 @@ const present = Object.entries(PATHS).every(([key, value]) =>
   key === 'profile' ? true : fs.existsSync(value),
 );
 
-function context(stateDir) {
+/** Which service a property belongs to, for the inject-contract proxy. */
+const SERVICE_PROPERTY = {
+  interval: 'timer',
+  timeout: 'timer',
+  throttle: 'timer',
+  debounce: 'timer',
+  webServer: 'webServer',
+};
+
+function context(stateDir, inject) {
   const registered = [];
   const logger = { info() {}, warn() {}, error() {} };
-  const ctx = {
+  const declared = new Set(inject ?? []);
+  const base = {
     logger: () => logger,
     get: () => undefined,
     on: () => undefined,
@@ -42,6 +53,18 @@ function context(stateDir) {
       },
     },
   };
+  // Cordis refuses a service property the plugin did not declare in `inject`
+  // with `cannot get property "<name>" without inject`. This proxy reproduces
+  // that rule, so a missing declaration fails here instead of in the host.
+  const ctx = new Proxy(base, {
+    get(target, key) {
+      const owner = SERVICE_PROPERTY[key];
+      if (typeof key === 'string' && owner !== undefined && !declared.has(owner)) {
+        throw new Error(`cannot get property "${key}" without inject`);
+      }
+      return target[key];
+    },
+  });
   return { ctx, registered };
 }
 
@@ -72,10 +95,30 @@ async function summary(handler) {
   return { status: res.statusCode, body: JSON.parse(res.body) };
 }
 
+test('the host half declares every service it touches as a property', async () => {
+  const module = await import('../lib/index.js');
+  assert.ok(Array.isArray(module.inject), 'inject is exported');
+  assert.ok(module.inject.includes('webServer'), 'webServer is declared');
+  assert.ok(module.inject.includes('timer'), 'timer is declared, because ctx.interval reads it as a property');
+});
+
+test('mounting without the timer declaration throws the way cordis does', async () => {
+  const module = await import('../lib/index.js');
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-mount-strict-'));
+  const { ctx } = context(stateDir, ['webServer']);
+  assert.throws(
+    () => module.apply(ctx, module.Config({ paths: { ...PATHS, stateDir }, schedule: { enabled: false } })),
+    /cannot get property "interval" without inject/,
+  );
+});
+
 test('the host half mounts, seeds the log and serves the live catalog', { skip: present ? false : 'the deployment paths are absent' }, async () => {
   const module = await import('../lib/index.js');
+  // The live-config cache is keyed by namespace with a 500 ms TTL, so a mount in
+  // the previous test would otherwise hand this one another state directory.
+  resetLiveConfig();
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-mount-'));
-  const { ctx, registered } = context(stateDir);
+  const { ctx, registered } = context(stateDir, module.inject);
 
   module.apply(
     ctx,

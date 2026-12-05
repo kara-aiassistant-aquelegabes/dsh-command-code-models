@@ -37,14 +37,6 @@
   "contributors": [
     "Gabriel Santos <gabe.santos1@outlook.com> (https://github.com/aquelegabes)"
   ],
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/kara-aiassistant-aquelegabes/dsh-command-code-models.git"
-  },
-  "homepage": "https://github.com/kara-aiassistant-aquelegabes/dsh-command-code-models#readme",
-  "bugs": {
-    "url": "https://github.com/kara-aiassistant-aquelegabes/dsh-command-code-models/issues"
-  },
   "engines": {
     "node": ">=20"
   },

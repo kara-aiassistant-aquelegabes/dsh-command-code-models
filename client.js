@@ -46,6 +46,9 @@ window.__ModuleLoader__.load({
       removed: 'Removed',
       changed: 'Changed',
       nothingChanged: 'Nothing entered or left the catalog in the last run.',
+      noDiffRecorded: 'This run happened before the plugin existed; it has no diff to show.',
+      checkOnly: 'A check reads the provider and the profile; it never writes. Run a refresh to compare catalogs.',
+      appliedOnRequest: 'The staged block was applied on request; the models are on the profile now.',
       inSync: 'The plan and the configured routes agree; a check costs no credit.',
       held: 'Held for you',
       heldBody: 'The generated block is staged and the profile was not touched. Applying it changes what the model picker serves.',
@@ -117,7 +120,7 @@ window.__ModuleLoader__.load({
       cfgFailed: 'Could not save.',
       cfgDirty: 'Unsaved changes.',
       cfgReadOnly: 'This entry cannot be edited from here.',
-      cfgUnavailable: 'Configuration is not available yet.',
+      cfgUnavailable: 'Configuration is not available yet. The settings service has no form for this row: open the Plugins page and check whether the entry shows a Problem badge, or edit the profile patch by hand.',
       cfgDefaults: 'Restore defaults',
       weekday0: 'Sunday',
       weekday1: 'Monday',
@@ -151,6 +154,9 @@ window.__ModuleLoader__.load({
       removed: 'Removidos',
       changed: 'Alterados',
       nothingChanged: 'Nada entrou nem saiu do catálogo na última execução.',
+      noDiffRecorded: 'Esta execução é anterior ao plugin; não há diff para mostrar.',
+      checkOnly: 'Uma checagem lê o provedor e o perfil, sem escrever nada. Atualize para comparar os catálogos.',
+      appliedOnRequest: 'O bloco estagiado foi aplicado a seu pedido; os modelos já estão no perfil.',
       inSync: 'O plano e as rotas configuradas estão de acordo; uma checagem não gasta crédito.',
       held: 'Retido para você',
       heldBody: 'O bloco gerado está estagiado e o perfil não foi tocado. Aplicar muda o que o seletor de modelos serve.',
@@ -221,7 +227,7 @@ window.__ModuleLoader__.load({
       cfgFailed: 'Não foi possível salvar.',
       cfgDirty: 'Alterações não salvas.',
       cfgReadOnly: 'Esta entrada não pode ser editada por aqui.',
-      cfgUnavailable: 'A configuração ainda não está disponível.',
+      cfgUnavailable: 'A configuração ainda não está disponível. O serviço de configurações não tem formulário para esta row: veja na página de Plugins se a entrada mostra o selo Problem, ou edite o patch do perfil à mão.',
       cfgDefaults: 'Restaurar padrões',
       weekday0: 'domingo',
       weekday1: 'segunda',
@@ -235,12 +241,18 @@ window.__ModuleLoader__.load({
     };
 
     const styles = {
+      // The main panel sits in a track that clips its overflow, so the page owns
+      // its own scroll container. Without it anything below the viewport is
+      // unreachable, which is the same defect the learning panel had.
       page: {
+        boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
         gap: '16px',
-        padding: '18px 20px 28px',
-        maxWidth: '1000px',
+        height: '100%',
+        overflow: 'auto',
+        padding: '20px 24px 40px',
+        background: 'var(--dsw-alias-bg-base)',
         color: 'var(--dsw-alias-label-primary)',
         fontSize: '13px',
         lineHeight: 1.5,
@@ -562,16 +574,7 @@ window.__ModuleLoader__.load({
             last === undefined
               ? t('never')
               : `${fmtDate(last.startedAt)}${last.trigger === 'pre-existing' ? '' : ` (${fmtRelative(last.startedAt)})`}`,
-            last === undefined
-              ? ''
-              : [
-                  t(TRIGGER_LABEL[last.trigger] ?? 'triggerManual'),
-                  t(STATUS_LABEL[last.status] ?? last.status),
-                  last.applied === true ? t('applied') : last.staged === true ? t('staged') : null,
-                  last.seeded === true ? t('triggerPre') : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
+            last === undefined ? '' : lastRunNote(t, last),
           ),
           card(
             t('nextRun'),
@@ -638,7 +641,7 @@ window.__ModuleLoader__.load({
           { style: styles.section },
           h('h2', { style: styles.h2 }, `${t('changed')} · ${t('lastRun')}`),
           changes === null
-            ? h('p', { style: styles.note }, last?.decision?.reason === 'in-sync' ? t('inSync') : t('nothingChanged'))
+            ? h('p', { style: styles.note }, changedNote(t, last))
             : h(
                 'div',
                 { style: styles.table ? { ...styles.section } : undefined },
@@ -741,6 +744,40 @@ window.__ModuleLoader__.load({
         h('p', { style: styles.note }, t('footer')),
         h('p', { style: styles.note }, fill(String(t('sources')), { value: data.health?.stateDir?.path ?? '' })),
       );
+    }
+
+    /**
+     * The one-line note under the last-refresh date: how it was triggered, how
+     * it ended, and whether it wrote anything. A seeded run says it predates the
+     * plugin once, not twice.
+     *
+     * @param {object} t @param {object} last
+     */
+    function lastRunNote(t, last) {
+      const parts = [];
+      if (last.seeded === true) parts.push(t('triggerPre'));
+      else if (last.trigger !== undefined) parts.push(t(TRIGGER_LABEL[last.trigger] === undefined ? last.trigger : t(TRIGGER_LABEL[last.trigger])));
+      parts.push(t(STATUS_LABEL[last.status] === undefined ? last.status : t(STATUS_LABEL[last.status])));
+      if (last.applied === true) parts.push(t('applied'));
+      else if (last.staged === true) parts.push(t('staged'));
+      return parts.filter(Boolean).join(' · ');
+    }
+
+    /**
+     * What to say under "Changed" when the run carries no diff: the reason the
+     * page has nothing to compare, never a generic "nothing changed".
+     *
+     * @param {object} t @param {object | undefined} last
+     */
+    function changedNote(t, last) {
+      if (last === undefined) return t('noRuns');
+      if (last.seeded === true) return t('noDiffRecorded');
+      const reason = last.decision?.reason;
+      if (reason === 'in-sync') return t('inSync');
+      if (last.mode === 'check') return t('checkOnly');
+      if (last.mode === 'apply') return t('appliedOnRequest');
+      if (last.status === 'failed') return last.error ?? t('statusFailed');
+      return t('nothingChanged');
     }
 
     /** @param {string} label @param {string} value @param {string} note */
@@ -892,14 +929,27 @@ window.__ModuleLoader__.load({
       'UTC',
     ];
 
-    /** @param {unknown} value @param {string[]} path */
+    /**
+     * Read a field from the settings snapshot.
+     *
+     * The service projects `value` as the effective configuration, nested. A
+     * deployment that hands back flattened keys would otherwise render empty
+     * inputs, so the dotted key is tried as well.
+     *
+     * @param {unknown} value @param {string[]} path
+     */
     function at(value, path) {
       let cursor = value;
       for (const key of path) {
-        if (cursor === null || typeof cursor !== 'object') return undefined;
+        if (cursor === null || typeof cursor !== 'object') {
+          cursor = undefined;
+          break;
+        }
         cursor = cursor[key];
       }
-      return cursor;
+      if (cursor !== undefined) return cursor;
+      if (value !== null && typeof value === 'object') return value[path.join('.')];
+      return undefined;
     }
 
     /** @param {object} state @param {object} draft */
@@ -938,7 +988,7 @@ window.__ModuleLoader__.load({
       const next = { ...(draft ?? {}) };
       for (const field of FIELDS) {
         if (next[pathKey(field.path)] !== undefined) continue;
-        const value = at(state?.value, field.path);
+        const value = at(state?.value, field.path) ?? at(DEFAULTS, field.path);
         if (value !== undefined) next[pathKey(field.path)] = value;
       }
       return next;

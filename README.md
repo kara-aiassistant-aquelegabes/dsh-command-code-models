@@ -119,17 +119,36 @@ Peer resolution uses the local `node_modules/@deepseek-ai/schemastery` symlink t
 the host's copy, the same arrangement the other local bundles use; the directory
 is git-ignored and survives a container recreate.
 
+## Releases
+
+Every release is an annotated tag `v<version>` plus a GitHub Release whose notes
+come from `CHANGELOG.md`. The profile pins `github:owner/repo#v<version>`, so the
+host runs a named release and a push to `main` cannot swap the code underneath a
+scheduled refresh.
+
+```sh
+git tag -a v0.2.0 -m "v0.2.0"
+git push origin v0.2.0
+node scripts/install.mjs --pin            # writes the newest tag into the profile
+pnpm -C ~/.dsh/profiles/web install       # fetches that tag
+```
+
+`--pin` refuses a checkout with no tag. It takes `--tag=vX.Y.Z` when the newest
+tag is not the one to run, `--dry-run` to show the change, and `--profile=` for a
+profile other than `web`.
+
 ## Tests
 
 ```sh
 node --test test/*.test.mjs
 ```
 
-61 tests: schedule arithmetic across a DST transition, the policy matrix, the run
+73 tests: schedule arithmetic across a DST transition, the policy matrix, the run
 log with its caps and interrupted detection, the pipeline against stub scripts
 (order, exit propagation, timeout, concurrency), the HTTP surface (origin check,
-body cap, allowlist, 409), and the three client slots rendered against a real
-payload.
+body cap, allowlist, 409), the installer's pin and bundle helpers, and the three
+client slots rendered against a real payload.
+
 
 ## Limits
 

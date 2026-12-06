@@ -15,9 +15,14 @@ what each run did.
 | Question | Where |
 |---|---|
 | When did the catalogue last change, and what entered? | sidebar panel, "Last refresh" and "Changes" |
-| What does the provider serve today? | the panel's model table, read from the live profile patch |
+| What does the provider serve today, and what does it cost? | the panel's model table: Context, Input, Output, Cache read, Cache write and Capabilities, from the live profile patch and `data/prices.json` |
 | When does it run next? | the panel header, and the form in Settings → Plugins |
 | Why was nothing applied? | the held-block banner names the model, the reduction and the rule that uses it |
+
+The price columns follow the plan page, in USD per million tokens. Zero means the
+model is Free, an absent or invalid field is a dash, and the input cell carries a
+`*` when a peak window or a deal changes the bill. Clicking a header sorts by that
+column, in both directions, with the pending value last.
 
 ## The run
 

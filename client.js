@@ -75,9 +75,19 @@ window.__ModuleLoader__.load({
       colName: 'Model',
       colRoute: 'Route',
       colContext: 'Context',
+      colInput: 'Input',
       colOutput: 'Output',
+      colCacheRead: 'Cache read',
+      colCacheWrite: 'Cache write',
+      colCaps: 'Capabilities',
       colVision: 'Vision',
       colLevels: 'Levels',
+      freePrice: 'Free',
+      noPrice: '—',
+      priceUnit: 'USD per 1M tokens',
+      sortHint: 'click a header to sort',
+      pricesMissing: '{value} model(s) have no price in the artifact.',
+      peakOrDeal: 'peak pricing or a deal applies',
       yes: 'yes',
       no: 'no',
       none: 'none',
@@ -191,9 +201,19 @@ window.__ModuleLoader__.load({
       colName: 'Modelo',
       colRoute: 'Rota',
       colContext: 'Contexto',
+      colInput: 'Entrada',
       colOutput: 'Saída',
+      colCacheRead: 'Cache read',
+      colCacheWrite: 'Cache write',
+      colCaps: 'Capacidades',
       colVision: 'Visão',
       colLevels: 'Níveis',
+      freePrice: 'Grátis',
+      noPrice: '—',
+      priceUnit: 'USD por 1M de tokens',
+      sortHint: 'clique no cabeçalho para ordenar',
+      pricesMissing: '{value} modelo(s) sem preço no artefato.',
+      peakOrDeal: 'há tarifa de pico ou desconto',
       yes: 'sim',
       no: 'não',
       none: 'nenhum',
@@ -328,6 +348,19 @@ window.__ModuleLoader__.load({
         borderBottom: '1px solid color-mix(in srgb, currentColor 18%, transparent)',
         whiteSpace: 'nowrap',
       },
+      thButton: {
+        appearance: 'none',
+        font: 'inherit',
+        fontWeight: 500,
+        fontSize: '12.5px',
+        color: 'inherit',
+        background: 'transparent',
+        border: 0,
+        padding: 0,
+        cursor: 'pointer',
+        textAlign: 'left',
+        whiteSpace: 'nowrap',
+      },
       td: { padding: '4px 8px', borderBottom: '1px solid color-mix(in srgb, currentColor 8%, transparent)' },
       mono: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '12px' },
       input: {
@@ -434,6 +467,110 @@ window.__ModuleLoader__.load({
       return String(number);
     }
 
+    /** Context window in the shape the plan page uses: 1M, 262K. */
+    function fmtContext(value) {
+      const number = Number(value ?? 0);
+      if (!Number.isFinite(number) || number <= 0) return '—';
+      if (number >= 1_000_000) return `${(number / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+      if (number >= 1000) return `${Math.round(number / 1000)}K`;
+      return String(number);
+    }
+
+    /**
+     * USD per million tokens, the way the page writes it.
+     *
+     * Zero is a fact, not a missing value: the model costs nothing. A null or an
+     * absent field stays a dash, because that is the artifact saying it does not
+     * know.
+     *
+     * @param {object} t @param {number | null | undefined} value
+     */
+    function priceText(t, value) {
+      if (value === null || value === undefined) return t('noPrice');
+      const number = Number(value);
+      if (!Number.isFinite(number)) return t('noPrice');
+      if (number === 0) return t('freePrice');
+      const fixed = number.toFixed(3);
+      return `$${fixed.endsWith('0') ? fixed.slice(0, -1) : fixed}`;
+    }
+
+    /**
+     * One price cell. The input cell carries a mark when a peak window or a deal
+     * changes the bill, so the column stays narrow without hiding the fact.
+     *
+     * @param {object} t @param {object | undefined} price @param {string} field
+     */
+    function priceCell(t, price, field) {
+      if (price === undefined) return h('span', { style: { opacity: 0.5 } }, t('noPrice'));
+      const flagged = field === 'input' && (price.peak === true || price.deal !== null);
+      const title = flagged ? [price.deal, price.peak === true ? t('peakOrDeal') : null].filter(Boolean).join(' · ') : undefined;
+      return h('span', { title }, `${priceText(t, price[field])}${flagged ? ' *' : ''}`);
+    }
+
+    /** What the model can do, as the panel proves it: text always, the rest by test. */
+    function capabilities(model) {
+      const list = ['text'];
+      if (model.vision === true) list.push('vision');
+      if (model.ladder !== false) list.push('reasoning');
+      return list;
+    }
+
+    /** Columns of the model table, in display order. */
+    const TABLE_COLUMNS = [
+      { key: 'model', label: 'colName' },
+      { key: 'route', label: 'colRoute' },
+      { key: 'context', label: 'colContext' },
+      { key: 'input', label: 'colInput' },
+      { key: 'output', label: 'colOutput' },
+      { key: 'cacheRead', label: 'colCacheRead' },
+      { key: 'cacheWrite', label: 'colCacheWrite' },
+      { key: 'caps', label: 'colCaps' },
+      { key: 'levels', label: 'colLevels' },
+    ];
+
+    /** How each column sorts. A null sorts last in either direction. */
+    const SORT_VALUE = {
+      model: (row) => row.id,
+      route: (row) => row.route,
+      context: (row) => row.contextWindow,
+      input: (row) => row.price?.input ?? null,
+      output: (row) => row.price?.output ?? null,
+      cacheRead: (row) => row.price?.cacheRead ?? null,
+      cacheWrite: (row) => row.price?.cacheWrite ?? null,
+      caps: (row) => capabilities(row).length,
+      levels: (row) => (Array.isArray(row.ladder) ? row.ladder.length : null),
+    };
+
+    /**
+     * @param {object[]} rows @param {{key: string, direction: number}} sort
+     */
+    function sortRows(rows, sort) {
+      const value = SORT_VALUE[sort.key] ?? SORT_VALUE.model;
+      const direction = sort.direction === -1 ? -1 : 1;
+      return [...rows].sort((a, b) => {
+        const left = value(a);
+        const right = value(b);
+        const missingLeft = left === null || left === undefined;
+        const missingRight = right === null || right === undefined;
+        if (missingLeft && missingRight) return a.id.localeCompare(b.id);
+        if (missingLeft) return 1;
+        if (missingRight) return -1;
+        const order = typeof left === 'string' ? left.localeCompare(right) : left - right;
+        return order * direction;
+      });
+    }
+
+    /** A clickable header that shows which column is sorting and in which direction. */
+    function sortHeader(t, column, sort, onClick) {
+      const active = sort.key === column.key;
+      const arrow = active ? (sort.direction === -1 ? ' ↓' : ' ↑') : '';
+      return h(
+        'button',
+        { type: 'button', style: { ...styles.thButton, opacity: active ? 1 : 0.65 }, onClick, title: t('sortHint') },
+        `${t(column.label)}${arrow}`,
+      );
+    }
+
     /** @param {number} seconds */
     function fmtSeconds(seconds) {
       const value = Math.round(Number(seconds ?? 0));
@@ -498,6 +635,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(undefined);
       const [note, setNote] = React.useState(undefined);
       const [query, setQuery] = React.useState('');
+      const [sort, setSort] = React.useState({ key: 'model', direction: 1 });
       const [log, setLog] = React.useState(undefined);
       const seen = React.useRef(undefined);
       const logRef = React.useRef(undefined);
@@ -606,6 +744,11 @@ window.__ModuleLoader__.load({
         const needle = query.trim().toLowerCase();
         return `${model.id} ${model.name} ${model.route}`.toLowerCase().includes(needle);
       });
+      const sorted = sortRows(filtered, sort);
+      const toggleSort = (key) =>
+        setSort((current) =>
+          current.key === key ? { key, direction: current.direction === -1 ? 1 : -1 } : { key, direction: 1 },
+        );
       const routes = [...new Set(models.map((model) => model.route))];
       const changes = last?.diff ?? null;
 
@@ -777,32 +920,34 @@ window.__ModuleLoader__.load({
               h(
                 'tr',
                 null,
-                h('th', { style: styles.th }, t('colName')),
-                h('th', { style: styles.th }, t('colRoute')),
-                h('th', { style: styles.th }, t('colContext')),
-                h('th', { style: styles.th }, t('colOutput')),
-                h('th', { style: styles.th }, t('colVision')),
-                h('th', { style: styles.th }, t('colLevels')),
+                ...TABLE_COLUMNS.map((column) => h('th', { key: column.key, style: styles.th }, sortHeader(t, column, sort, () => toggleSort(column.key)))),
               ),
             ),
             h(
               'tbody',
               null,
-              filtered.slice(0, 300).map((model) =>
+              sorted.slice(0, 300).map((model) =>
                 h(
                   'tr',
                   { key: `${model.route}|${model.id}` },
                   h('td', { style: styles.td }, h('span', { style: styles.mono }, model.id), h('div', { style: styles.note }, model.name)),
                   h('td', { style: styles.td }, model.route.replace('command-code-goat', 'goat')),
-                  h('td', { style: styles.td }, fmtTokens(model.contextWindow)),
-                  h('td', { style: styles.td }, fmtTokens(model.maxTokens)),
-                  h('td', { style: styles.td }, model.vision ? t('yes') : t('no')),
+                  h('td', { style: styles.td }, fmtContext(model.contextWindow)),
+                  h('td', { style: styles.td }, priceCell(t, model.price, 'input')),
+                  h('td', { style: styles.td }, priceCell(t, model.price, 'output')),
+                  h('td', { style: styles.td }, priceCell(t, model.price, 'cacheRead')),
+                  h('td', { style: styles.td }, priceCell(t, model.price, 'cacheWrite')),
+                  h('td', { style: styles.td }, capabilities(model).join(' · ')),
                   h('td', { style: styles.td }, model.ladder === false ? t('no') : model.ladder.length === 0 ? t('none') : model.ladder.join('/')),
                 ),
               ),
             ),
           ),
           filtered.length === 0 ? h('p', { style: styles.note }, t('none')) : null,
+          h('p', { style: styles.note }, `${t('priceUnit')} · ${t('sortHint')}`),
+          Array.isArray(data.prices?.missing) && data.prices.missing.length > 0
+            ? h('p', { style: styles.note }, fill(String(t('pricesMissing')), { value: data.prices.missing.length }))
+            : null,
         ),
 
         h(
@@ -904,7 +1049,8 @@ window.__ModuleLoader__.load({
     }
 
     function addedLine(t, item) {
-      return `+ ${item.id} · ${item.route} · ctx ${fmtTokens(item.contextWindow)} · ${t('colVision')}: ${item.vision ? t('yes') : t('no')}`;
+      const caps = capabilities(item).join(' · ');
+      return `+ ${item.id} · ${item.route} · ctx ${fmtContext(item.contextWindow)} · ${caps}`;
     }
 
     function removedLine(t, item) {
@@ -914,7 +1060,7 @@ window.__ModuleLoader__.load({
 
     function changedLine(t, item) {
       const parts = (item.fields ?? []).map((field) => {
-        if (field.field === 'contextWindow') return fill(String(t('reasonContext')), { value: `${fmtTokens(field.before)} -> ${fmtTokens(field.after)}` });
+        if (field.field === 'contextWindow') return fill(String(t('reasonContext')), { value: `${fmtContext(field.before)} -> ${fmtContext(field.after)}` });
         if (field.field === 'maxTokens') return fill(String(t('reasonMaxTokens')), { value: `${fmtTokens(field.before)} -> ${fmtTokens(field.after)}` });
         if (field.field === 'reasoningEfforts') return fill(String(t('reasonLadder')), { value: `${field.before} -> ${field.after}` });
         if (field.field === 'input') return t('reasonVision');

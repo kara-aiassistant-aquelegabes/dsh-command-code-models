@@ -90,7 +90,7 @@ test('seen marker round-trips and survives a missing file', () => {
 test('the seed entry comes from the toolkit artifacts', () => {
   const dir = scratch();
   fs.writeFileSync(
-    path.join(dir, 'resumo.json'),
+    path.join(dir, 'summary.json'),
     JSON.stringify({ generatedAt: '2026-11-05T00:06:38.490Z', routes: { 'command-code-goat': 61 }, withVision: 47, excluded: ['a', 'b'] }),
   );
   const seed = seedFromToolkit({ dataDir: dir });
@@ -101,7 +101,7 @@ test('the seed entry comes from the toolkit artifacts', () => {
   assert.equal(seedFromToolkit({ dataDir: path.join(dir, 'empty') }), null);
 });
 
-test('without resumo.json the seed falls back to the generated block mtime', () => {
+test('without summary.json the seed falls back to the generated block mtime', () => {
   const dir = scratch();
   fs.writeFileSync(path.join(dir, 'bloco.yaml'), 'llm-pi-ai:\n  providers: {}\n');
   const seed = seedFromToolkit({ dataDir: dir });

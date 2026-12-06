@@ -4,6 +4,19 @@ Every release is an annotated tag `v<version>` with a GitHub Release whose notes
 come from the matching section of this file. The profile pins
 `github:owner/repo#v<version>`, so the running code is always a named release.
 
+## 0.4.0 — 2026-12-06
+
+- The model table follows the plan page: Context, Input, Output, Cache read,
+  Cache write and Capabilities, with Route and Levels kept because they change
+  the choice. Vision leaves its own column and joins Capabilities as `text ·
+  vision · reasoning`, read from what each model proved.
+- Prices come from `data/prices.json`, which the toolkit's catalogue step writes
+  from the registry it already collects. Zero is Free, an absent field is a dash,
+  and the input cell marks a peak window or a deal.
+- Columns sort on click, both directions, with the pending value last.
+- The plugin follows the renamed toolkit: `data/` instead of `dados/`,
+  `01-collect.mjs`, `06-verify-dsh.mjs`, `07-report.mjs`, `summary.json`.
+
 ## 0.3.0 — 2026-12-05
 
 - `additions-only` now writes a *filtered* block instead of holding everything:

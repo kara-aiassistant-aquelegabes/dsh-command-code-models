@@ -217,9 +217,38 @@ const SUMMARY = {
     { id: 'run-1', startedAt: '2026-12-06T06:00:00.000Z', trigger: 'schedule', mode: 'refresh', status: 'ok', diff: { added: [{}], removed: [], changed: [{}] }, error: null },
   ],
   models: [
-    { id: 'deepseek/deepseek-v4.1-flash-fast', route: 'command-code-goat', name: 'DeepSeek V4.1 Flash Fast', contextWindow: 1000000, maxTokens: 131072, vision: true, ladder: ['off', 'high'] },
-    { id: 'claude-sonnet-5-5', route: 'command-code-goat-claude', name: 'Claude Sonnet 5.5', contextWindow: 1000000, maxTokens: 128000, vision: true, ladder: ['low', 'medium'] },
+    {
+      id: 'deepseek/deepseek-v4.1-flash-fast',
+      route: 'command-code-goat',
+      name: 'DeepSeek V4.1 Flash Fast',
+      contextWindow: 1000000,
+      maxTokens: 131072,
+      vision: true,
+      ladder: ['off', 'high'],
+      price: { input: 0.16, output: 0.58, cacheRead: 0.016, cacheWrite: null, free: false, peak: true, deal: null },
+    },
+    {
+      id: 'claude-sonnet-5-5',
+      route: 'command-code-goat-claude',
+      name: 'Claude Sonnet 5.5',
+      contextWindow: 1000000,
+      maxTokens: 128000,
+      vision: true,
+      ladder: ['low', 'medium'],
+      price: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, free: false, peak: false, deal: null },
+    },
+    {
+      id: 'stealth/free-one:free',
+      route: 'command-code-goat',
+      name: 'Free One',
+      contextWindow: 262144,
+      maxTokens: 8000,
+      vision: false,
+      ladder: false,
+      price: { input: 0, output: 0, cacheRead: 0, cacheWrite: null, free: true, peak: false, deal: 'Free' },
+    },
   ],
+  prices: { missing: [], currency: 'USD', unit: 1000000 },
   pending: null,
   unread: true,
   running: null,
@@ -327,6 +356,48 @@ test('the log view keeps a readable height, anchors at the end and follows a run
   assert.ok(box.props.ref !== undefined, 'the box is anchored so the view can scroll to the newest line');
   assert.match(textOf(tree), /run-1/, 'the header names the run');
   assert.ok(calls.some(([url]) => url.includes('/log?run=run-1')), 'the view asked for that run');
+});
+
+test('the table shows the price columns, the capabilities and sorts by a header', async () => {
+  const environment = runtime();
+  const client = await loadClient(environment.React);
+  const { ctx, slots } = hostContext();
+  client.apply(ctx, {});
+  withFetch(SUMMARY, []);
+  environment.mount(slots[1].component, { t: (key) => key, refreshSeconds: 30 });
+  await environment.flush();
+
+  const tree = environment.snapshot();
+  const text = textOf(tree);
+  // Columns of the plan page, plus the route and the levels this deployment keeps.
+  for (const header of ['colName', 'colRoute', 'colContext', 'colInput', 'colOutput', 'colCacheRead', 'colCacheWrite', 'colCaps', 'colLevels']) {
+    assert.match(text, new RegExp(header), `the ${header} header is rendered`);
+  }
+  assert.match(text, /\$0\.16/, 'a price is written with two decimals');
+  assert.match(text, /\$0\.016/, 'a sub-cent price keeps three decimals');
+  assert.match(text, /\$2\.00/);
+  assert.match(text, /freePrice/, 'a zero price is Free, not a dash');
+  assert.match(text, /noPrice/, 'an absent cache write is a dash');
+  assert.match(text, /text · vision · reasoning/, 'the capabilities read from what the model proved');
+  assert.match(text, /1M/, 'the context is written in the page shape');
+
+  // Default order is by model id; the panel row order tells it.
+  const rows = () => findAll(environment.snapshot(), (node) => node.type === 'tr');
+  const modelIds = () => rows().slice(1).map((row) => textOf(row).split(' ')[0]);
+  assert.deepEqual(modelIds()[0], 'claude-sonnet-5-5');
+
+  // Clicking Input sorts by that column, ascending first.
+  const header = findAll(environment.snapshot(), (node) => node.type === 'button').find((node) => textOf(node) === 'colInput');
+  assert.ok(header !== undefined, 'the header is a button');
+  header.props.onClick();
+  await environment.flush();
+  assert.deepEqual(modelIds()[0], 'stealth/free-one:free', 'the free model is the cheapest');
+
+  // A second click reverses it.
+  const again = findAll(environment.snapshot(), (node) => node.type === 'button').find((node) => textOf(node).startsWith('colInput'));
+  again.props.onClick();
+  await environment.flush();
+  assert.deepEqual(modelIds()[0], 'claude-sonnet-5-5', 'descending puts the most expensive first');
 });
 
 test('a seeded run says it predates the plugin once, and explains the missing diff', async () => {

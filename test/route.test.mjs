@@ -83,7 +83,10 @@ function fixture() {
     pipeline,
     configOf: () => ({ schedule: { enabled: true, policy: 'additions-only' } }),
     scheduleOf: () => ({ enabled: true, nextRunAt: '2026-12-13T06:00:00.000Z' }),
-    catalog: () => [{ id: 'x', route: 'r', name: 'X', contextWindow: 1, maxTokens: 1, vision: true, ladder: [] }],
+    catalog: () => ({
+      models: [{ id: 'x', route: 'r', name: 'X', contextWindow: 1, maxTokens: 1, vision: true, ladder: [], price: { input: 0.3, output: 1.2, cacheRead: 0.06, cacheWrite: null, free: false, peak: false, deal: null } }],
+      prices: { missing: ['z/none'], currency: 'USD', unit: 1000000 },
+    }),
     health: () => ({ version: '0.1.0', toolkit: { missing: [] } }),
     version: '0.1.0',
     readLog: pipeline.readLog,
@@ -139,6 +142,8 @@ test('summary carries the schedule, the run, the models and the unread flag', as
   assert.equal(body.schedule.nextRunAt, '2026-12-13T06:00:00.000Z');
   assert.equal(body.lastRun.id, 'run-1');
   assert.equal(body.models.length, 1);
+  assert.equal(body.models[0].price.input, 0.3, 'the summary carries the price with the model');
+  assert.deepEqual(body.prices, { missing: ['z/none'], currency: 'USD', unit: 1000000 });
   assert.equal(body.unread, true);
   assert.equal(body.running, null);
   assert.equal(body.pending, null);

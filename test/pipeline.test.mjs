@@ -124,11 +124,11 @@ function fixture({ block = BLOCK_WITH_ADDITION, patch = PATCH } = {}) {
   const skillScriptsDir = path.join(root, 'skill');
   const profilesDir = path.join(root, 'profiles');
   const stateDir = path.join(root, 'state');
-  fs.mkdirSync(path.join(toolkitDir, 'dados'), { recursive: true });
+  fs.mkdirSync(path.join(toolkitDir, 'data'), { recursive: true });
   fs.mkdirSync(path.join(profilesDir, 'web'), { recursive: true });
   fs.mkdirSync(stateDir, { recursive: true });
   fs.writeFileSync(path.join(profilesDir, 'web', 'cordis.patch.yml'), patch);
-  fs.writeFileSync(path.join(toolkitDir, 'dados', 'bloco.yaml'), block);
+  fs.writeFileSync(path.join(toolkitDir, 'data', 'bloco.yaml'), block);
 
   stub(
     path.join(skillScriptsDir, 'drift.mjs'),
@@ -159,7 +159,7 @@ if(artifact&&process.argv.includes('--merge')){
 }
 process.exit(Number(process.env.FAKE_APPLY_EXIT ?? 0));`,
   );
-  stub(path.join(toolkitDir, 'scripts', '06-verifica-dsh.mjs'), `console.log('verified');process.exit(0)`);
+  stub(path.join(toolkitDir, 'scripts', '06-verify-dsh.mjs'), `console.log('verified');process.exit(0)`);
 
   const runs = createRunLog({ file: path.join(stateDir, 'runs.ndjson'), seenFile: path.join(stateDir, 'seen.json') });
   let config = {
@@ -248,7 +248,7 @@ test('an addition is applied and the staged marker is cleared', async () => {
       FAKE_DRIFT_JSON: '{"needsAction":1}',
       FAKE_REFRESH_EXIT: 0,
       FAKE_APPLY_EXIT: 0,
-      FAKE_APPLY_FROM: path.join(context.root, 'toolkit', 'dados', 'bloco.yaml'),
+      FAKE_APPLY_FROM: path.join(context.root, 'toolkit', 'data', 'bloco.yaml'),
       FAKE_APPLY_TARGET: context.patchFile,
     },
     () => context.pipeline.start({ mode: 'refresh' }),
@@ -303,7 +303,7 @@ test('an addition with a removal is written filtered and records what it kept', 
       FAKE_APPLY_EXIT: 0,
       FAKE_APPLY_FROM: applied,
       FAKE_APPLY_TARGET: context.patchFile,
-      FAKE_MERGE_TARGET: path.join(context.root, 'toolkit', 'dados', 'bloco-aplicado.json'),
+      FAKE_MERGE_TARGET: path.join(context.root, 'toolkit', 'data', 'bloco-aplicado.json'),
       FAKE_MERGE_JSON: JSON.stringify({
         counts: { merged: 3, kept: 1, reduced: 0 },
         routes: { 'command-code-goat': 3 },

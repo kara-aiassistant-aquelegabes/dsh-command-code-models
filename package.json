@@ -1,6 +1,6 @@
 {
   "name": "@kara/dsh-command-code-models",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Scheduled, proof-based refresh of the Command Code plan model catalog in DeepSeek Harness: a panel with the last run, the models that entered and what each one costs, and a form to edit when the refresh runs.",
   "type": "module",
   "main": "lib/index.js",

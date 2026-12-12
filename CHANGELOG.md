@@ -4,6 +4,22 @@ Every release is an annotated tag `v<version>` with a GitHub Release whose notes
 come from the matching section of this file. The profile pins
 `github:owner/repo#v<version>`, so the running code is always a named release.
 
+## 0.4.1 — 2026-12-12
+
+- A due window that fails no longer retries on every tick. The pipeline failed
+  five times in two and a half minutes on 2026-12-12 because the window stays
+  due until a refresh succeeds. `schedule.retryMinutes` (default 60) spaces the
+  attempts and `schedule.maxRetries` (default 3) abandons the window until the
+  schedule produces the next one, so a broken toolkit costs three attempts a
+  week instead of thousands of runs that spend proof credit.
+- The decision moved to `planTick` in `lib/schedule.js`, a pure function; the
+  tick now only records the verdict and starts the run.
+- The "next run" card says when the last attempt failed, how many attempts
+  failed and when the next one is allowed.
+- The panel stops writing a field whose stored config is absent when the draft
+  still holds the schema default, so the first save after a schema upgrade
+  writes only the field the operator touched.
+
 ## 0.4.0 — 2026-12-06
 
 - The model table follows the plan page: Context, Input, Output, Cache read,

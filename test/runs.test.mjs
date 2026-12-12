@@ -108,3 +108,38 @@ test('without summary.json the seed falls back to the generated block mtime', ()
   assert.ok(seed !== null);
   assert.equal(Number.isNaN(Date.parse(seed.startedAt)), false);
 });
+
+test('lastAttempt sees a failed refresh and consecutiveFailures counts it', () => {
+  const dir = scratch();
+  const log = createRunLog({ file: path.join(dir, 'runs.ndjson') });
+  log.append({ id: 'ok-1', mode: 'refresh', status: 'ok', startedAt: '2026-12-06T06:00:00.000Z', finishedAt: '2026-12-06T06:05:00.000Z' });
+  log.append({ id: 'bad-1', mode: 'refresh', status: 'failed', startedAt: '2026-12-13T06:00:00.000Z', finishedAt: '2026-12-13T06:00:05.000Z' });
+  log.append({ id: 'bad-2', mode: 'refresh', status: 'failed', startedAt: '2026-12-13T06:00:35.000Z', finishedAt: '2026-12-13T06:00:40.000Z' });
+
+  assert.equal(log.lastAttempt().id, 'bad-2');
+  assert.equal(log.consecutiveFailures(), 2);
+  assert.equal(log.lastRefreshAt(), '2026-12-06T06:05:00.000Z', 'a failure is not a refresh');
+});
+
+test('a success clears the failure count and an interrupted run is skipped', () => {
+  const dir = scratch();
+  const log = createRunLog({ file: path.join(dir, 'runs.ndjson') });
+  log.append({ id: 'bad', mode: 'refresh', status: 'failed', startedAt: '2026-12-13T06:00:00.000Z', finishedAt: '2026-12-13T06:00:05.000Z' });
+  assert.equal(log.consecutiveFailures(), 1);
+
+  log.append({ id: 'cut', mode: 'refresh', status: 'interrupted', startedAt: '2026-12-13T06:01:00.000Z', finishedAt: '2026-12-13T06:01:30.000Z' });
+  assert.equal(log.consecutiveFailures(), 1, 'a harness restart is not a failed attempt');
+
+  log.append({ id: 'ok', mode: 'refresh', status: 'ok', startedAt: '2026-12-13T07:00:00.000Z', finishedAt: '2026-12-13T07:05:00.000Z' });
+  assert.equal(log.consecutiveFailures(), 0);
+  assert.equal(log.lastAttempt().id, 'ok');
+});
+
+test('a check run does not occupy the refresh retry slot', () => {
+  const dir = scratch();
+  const log = createRunLog({ file: path.join(dir, 'runs.ndjson') });
+  log.append({ id: 'refresh-failed', mode: 'refresh', status: 'failed', startedAt: '2026-12-13T06:00:00.000Z', finishedAt: '2026-12-13T06:00:05.000Z' });
+  log.append({ id: 'check', mode: 'check', status: 'ok', startedAt: '2026-12-13T06:10:00.000Z', finishedAt: '2026-12-13T06:10:02.000Z' });
+  assert.equal(log.lastAttempt().id, 'refresh-failed');
+  assert.equal(log.consecutiveFailures(), 1);
+});

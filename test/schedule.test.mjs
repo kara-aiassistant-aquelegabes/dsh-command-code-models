@@ -6,6 +6,7 @@ import {
   isTimeZone,
   nextOccurrence,
   offsetMinutes,
+  planTick,
   parseTime,
   partsInZone,
   zonedToInstant,
@@ -108,4 +109,88 @@ test('isDue covers the weekly tick and the missed window', () => {
     false,
     'a disabled schedule is never due',
   );
+});
+
+test('planTick runs the weekly window and calls a late one a catch-up', () => {
+  const schedule = { ...SAO_PAULO, enabled: true, retryMinutes: 60, maxRetries: 3 };
+  const lastOkAt = '2026-12-06T06:05:00.000Z'; // the previous Sunday, just after the run
+
+  const early = planTick({ schedule, lastOkAt, now: new Date('2026-12-10T12:00:00Z') });
+  assert.equal(early.run, false);
+  assert.equal(early.reason, 'not-due');
+
+  const onTime = planTick({ schedule, lastOkAt, grace: 600_000, now: new Date('2026-12-13T06:05:00Z') });
+  assert.equal(onTime.run, true);
+  assert.equal(onTime.trigger, 'schedule');
+
+  const late = planTick({ schedule, lastOkAt, grace: 600_000, now: new Date('2026-12-13T06:30:00Z') });
+  assert.equal(late.run, true);
+  assert.equal(late.trigger, 'catchup');
+});
+
+test('planTick has no window before the first successful run', () => {
+  const schedule = { ...SAO_PAULO, enabled: true };
+  const first = planTick({ schedule, lastOkAt: null, now: new Date('2026-12-13T06:30:00Z') });
+  assert.equal(first.run, true);
+  assert.equal(first.trigger, 'schedule');
+  assert.equal(first.late, 0);
+});
+
+test('planTick spaces the attempts of a failed window', () => {
+  const schedule = { ...SAO_PAULO, enabled: true, retryMinutes: 60, maxRetries: 3 };
+  const lastOkAt = '2026-12-06T06:05:00.000Z';
+  const lastAttempt = { status: 'failed', finishedAt: '2026-12-13T06:10:00.000Z' };
+
+  const soon = planTick({ schedule, lastOkAt, lastAttempt, failures: 1, now: new Date('2026-12-13T06:30:00Z') });
+  assert.equal(soon.run, false, 'thirty seconds after a failure is too early');
+  assert.equal(soon.reason, 'backoff');
+  assert.equal(soon.retryAt.toISOString(), '2026-12-13T07:10:00.000Z');
+
+  const later = planTick({ schedule, lastOkAt, lastAttempt, failures: 1, now: new Date('2026-12-13T07:15:00Z') });
+  assert.equal(later.run, true, 'past the backoff the open window is retried again');
+  assert.equal(later.trigger, 'catchup');
+
+  const immediate = planTick({
+    schedule: { ...schedule, retryMinutes: 0 },
+    lastOkAt,
+    lastAttempt,
+    failures: 1,
+    now: new Date('2026-12-13T06:11:00Z'),
+  });
+  assert.equal(immediate.run, true, 'zero minutes means retry on the next tick');
+});
+
+test('planTick abandons the window after the configured failures', () => {
+  const schedule = { ...SAO_PAULO, enabled: true, retryMinutes: 60, maxRetries: 3 };
+  const lastOkAt = '2026-12-06T06:05:00.000Z';
+  const lastAttempt = { status: 'failed', finishedAt: '2026-12-13T06:10:00.000Z' };
+
+  const givenUp = planTick({ schedule, lastOkAt, lastAttempt, failures: 3, now: new Date('2026-12-13T09:00:00Z') });
+  assert.equal(givenUp.run, false);
+  assert.equal(givenUp.reason, 'gave-up');
+  assert.equal(givenUp.retryAt.toISOString(), '2026-12-20T06:00:00.000Z', 'the next window reopens it');
+
+  const reopened = planTick({ schedule, lastOkAt, lastAttempt, failures: 3, now: new Date('2026-12-20T06:05:00Z') });
+  assert.equal(reopened.run, true);
+  assert.equal(reopened.trigger, 'catchup', 'the window behind it is still the one that failed');
+});
+
+test('planTick keeps catch-up off and stays silent when disabled', () => {
+  const lastOkAt = '2026-12-06T06:05:00.000Z';
+  const off = planTick({
+    schedule: { ...SAO_PAULO, enabled: true, catchUp: false },
+    lastOkAt,
+    grace: 600_000,
+    now: new Date('2026-12-13T06:30:00Z'),
+  });
+  assert.equal(off.run, false);
+  assert.equal(off.reason, 'catch-up-off');
+
+  const disabled = planTick({
+    schedule: { ...SAO_PAULO, enabled: false },
+    lastOkAt,
+    now: new Date('2026-12-13T06:30:00Z'),
+  });
+  assert.equal(disabled.run, false);
+  assert.equal(disabled.reason, 'disabled');
 });

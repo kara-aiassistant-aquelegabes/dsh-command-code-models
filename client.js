@@ -128,6 +128,12 @@ window.__ModuleLoader__.load({
       cfgTimeZone: 'Time zone',
       cfgPolicy: 'What an automatic run may apply',
       cfgCatchUp: 'Catch up a missed window',
+      cfgRetryMinutes: 'Minutes between attempts on a failed window',
+      cfgMaxRetries: 'Failed attempts before abandoning the window',
+      retriesPending: '{value} failed attempt(s)',
+      retriesGivenUp: 'window abandoned after {value} failed attempt(s)',
+      retryAt: 'next attempt',
+      retryIn: 'next attempt in {value} min',
       cfgProve: 'Prove new models against the endpoint',
       cfgVerify: 'Run one real session per route after applying',
       cfgRefresh: 'Panel refresh, in seconds',
@@ -253,6 +259,12 @@ window.__ModuleLoader__.load({
       cfgTimeZone: 'Fuso',
       cfgPolicy: 'O que a execução automática pode aplicar',
       cfgCatchUp: 'Recuperar janela perdida',
+      cfgRetryMinutes: 'Minutos entre tentativas de uma janela falha',
+      cfgMaxRetries: 'Tentativas falhas antes de abandonar a janela',
+      retriesPending: '{value} tentativa(s) falha(s)',
+      retriesGivenUp: 'janela abandonada após {value} tentativa(s) falha(s)',
+      retryAt: 'próxima tentativa',
+      retryIn: 'próxima tentativa em {value} min',
       cfgProve: 'Provar modelos novos contra o endpoint',
       cfgVerify: 'Rodar uma sessão real por rota depois de aplicar',
       cfgRefresh: 'Atualização do painel, em segundos',
@@ -778,7 +790,7 @@ window.__ModuleLoader__.load({
             schedule.enabled === false
               ? t('scheduleOff')
               : `${fmtDate(schedule.nextRunAt)}${schedule.nextRunAt === null ? '' : ` (${fmtRelative(schedule.nextRunAt)})`}`,
-            `${weekday(t, schedule.weekday ?? 0)} ${schedule.time ?? ''} ${schedule.timeZone ?? ''} · ${t('policy')}: ${t(POLICY_LABEL[schedule.policy] ?? 'policyAdditions')}`,
+            scheduleNote(t, schedule),
           ),
           card(
             t('models'),
@@ -1010,6 +1022,31 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Subtitle of the "next run" card.
+     *
+     * A due window that failed stays due until it succeeds, so the card has to
+     * say what the scheduler does in between: how many attempts failed and when
+     * the next one is allowed. Without it a failed run looks like a stalled one.
+     *
+     * @param {object} t @param {object} schedule
+     */
+    function scheduleNote(t, schedule) {
+      const base = `${weekday(t, schedule.weekday ?? 0)} ${schedule.time ?? ''} ${schedule.timeZone ?? ''} · ${t('policy')}: ${t(POLICY_LABEL[schedule.policy] ?? 'policyAdditions')}`;
+      if (schedule.lastAttemptStatus !== 'failed') return base;
+      const failures = Number(schedule.failures ?? 0);
+      const retryAt = schedule.lastSkipped?.retryAt;
+      const gaveUp = schedule.lastSkipped?.reason === 'gave-up';
+      const when =
+        typeof retryAt === 'string'
+          ? `${t('retryAt')} ${fmtDate(retryAt)}`
+          : fill(String(t('retryIn')), { value: Number(schedule.retryMinutes ?? 60) });
+      const state = gaveUp
+        ? fill(String(t('retriesGivenUp')), { value: failures })
+        : fill(String(t('retriesPending')), { value: failures });
+      return `${base} · ${state} · ${when}`;
+    }
+
+    /**
      * What to say under "Changed" when the run carries no diff: the reason the
      * page has nothing to compare, never a generic "nothing changed".
      *
@@ -1155,13 +1192,15 @@ window.__ModuleLoader__.load({
       { path: ['schedule', 'timeZone'], kind: 'zone', label: 'cfgTimeZone' },
       { path: ['schedule', 'policy'], kind: 'policy', label: 'cfgPolicy' },
       { path: ['schedule', 'catchUp'], kind: 'boolean', label: 'cfgCatchUp' },
+      { path: ['schedule', 'retryMinutes'], kind: 'number', label: 'cfgRetryMinutes', min: 0, max: 1440 },
+      { path: ['schedule', 'maxRetries'], kind: 'number', label: 'cfgMaxRetries', min: 1, max: 20 },
       { path: ['run', 'prove'], kind: 'boolean', label: 'cfgProve' },
       { path: ['run', 'verifyAfterApply'], kind: 'boolean', label: 'cfgVerify' },
       { path: ['panel', 'refreshSeconds'], kind: 'number', label: 'cfgRefresh', min: 5, max: 600 },
     ];
 
     const DEFAULTS = {
-      schedule: { enabled: true, weekday: 0, time: '03:00', timeZone: 'America/Sao_Paulo', policy: 'additions-only', catchUp: true },
+      schedule: { enabled: true, weekday: 0, time: '03:00', timeZone: 'America/Sao_Paulo', policy: 'additions-only', catchUp: true, retryMinutes: 60, maxRetries: 3 },
       run: { prove: true, verifyAfterApply: false },
       panel: { refreshSeconds: 30 },
     };
@@ -1208,7 +1247,13 @@ window.__ModuleLoader__.load({
         if (next === undefined) continue;
         const value = coerce(field, next);
         if (value === undefined) continue;
-        if (value === at(state?.value, field.path)) continue;
+        // A field the stored config does not carry resolves to its schema
+        // default, and the draft starts from that same default. Comparing with
+        // the stored raw value would make the first save after a schema upgrade
+        // write every new field, which is not a change the operator made.
+        const stored = at(state?.value, field.path);
+        const effective = stored === undefined ? at(DEFAULTS, field.path) : stored;
+        if (value === effective) continue;
         ops.push({ op: 'set', path: field.path, value });
       }
       return ops;

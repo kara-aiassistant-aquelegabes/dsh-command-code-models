@@ -70,6 +70,8 @@ patch override.
 | `schedule.enabled` | run on the schedule at all |
 | `schedule.weekday`, `schedule.time`, `schedule.timeZone` | local wall clock of the weekly run |
 | `schedule.catchUp` | run once after a window the harness was down for |
+| `schedule.retryMinutes` | spacing between attempts while a due window has not succeeded |
+| `schedule.maxRetries` | consecutive failures after which the window waits for the next one |
 | `schedule.policy` | what an automatic run may apply |
 | `run.prove` | prove new models against the endpoint (off makes a refresh free and useless for new models) |
 | `run.timeoutMinutes` | per-step timeout |
@@ -154,11 +156,12 @@ profile other than `web`.
 node --test test/*.test.mjs
 ```
 
-73 tests: schedule arithmetic across a DST transition, the policy matrix, the run
-log with its caps and interrupted detection, the pipeline against stub scripts
-(order, exit propagation, timeout, concurrency), the HTTP surface (origin check,
-body cap, allowlist, 409), the installer's pin and bundle helpers, and the three
-client slots rendered against a real payload.
+97 tests: schedule arithmetic across a DST transition, the retry policy of a
+failed window, the policy matrix, the run log with its caps and interrupted
+detection, the pipeline against stub scripts (order, exit propagation, timeout,
+concurrency), the HTTP surface (origin check, body cap, allowlist, 409), the
+installer's pin and bundle helpers, the price fields, and the three client slots
+rendered against a real payload.
 
 
 ## Limits

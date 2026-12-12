@@ -157,6 +157,8 @@ if(artifact&&process.argv.includes('--merge')){
   fs.writeFileSync(process.env.FAKE_MERGE_TARGET, artifact);
   console.log('mesclagem: artefato escrito');
 }
+const envOut=process.env.FAKE_ENV_OUT;
+if(envOut) fs.writeFileSync(envOut, String(process.env.CC_PROFILES ?? ''));
 process.exit(Number(process.env.FAKE_APPLY_EXIT ?? 0));`,
   );
   stub(path.join(toolkitDir, 'scripts', '06-verify-dsh.mjs'), `console.log('verified');process.exit(0)`);
@@ -263,8 +265,27 @@ test('an addition is applied and the staged marker is cleared', async () => {
   assert.match(patch, /deepseek-v4\.2-pro/);
 });
 
-test('a removal with nothing to add is staged and the profile is untouched', async () => {
-  const context = fixture({ block: BLOCK_WITH_REMOVAL, patch: PATCH });
+test('the apply step is handed every configured profile, normalized', async () => {
+  const context = fixture();
+  const envFile = path.join(context.root, 'cc-profiles.txt');
+  context.setConfig({ paths: { profile: ' web , headless ' } });
+  const entry = await withEnv(
+    {
+      FAKE_DRIFT_EXIT: 1,
+      FAKE_DRIFT_JSON: '{"needsAction":1}',
+      FAKE_REFRESH_EXIT: 0,
+      FAKE_APPLY_EXIT: 0,
+      FAKE_APPLY_FROM: path.join(context.root, 'toolkit', 'data', 'bloco.yaml'),
+      FAKE_APPLY_TARGET: context.patchFile,
+      FAKE_ENV_OUT: envFile,
+    },
+    () => context.pipeline.start({ mode: 'refresh' }),
+  );
+  assert.equal(entry.status, 'ok');
+  assert.equal(fs.readFileSync(envFile, 'utf8'), 'web,headless');
+});
+
+test('a removal with nothing to add is staged and the profile is untouched', async () => {  const context = fixture({ block: BLOCK_WITH_REMOVAL, patch: PATCH });
   const patchBefore = fs.readFileSync(context.patchFile, 'utf8');
   const entry = await withEnv(
     { FAKE_DRIFT_EXIT: 1, FAKE_DRIFT_JSON: '{"needsAction":1}', FAKE_REFRESH_EXIT: 0, FAKE_APPLY_EXIT: 0 },

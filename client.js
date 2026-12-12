@@ -130,6 +130,8 @@ window.__ModuleLoader__.load({
       cfgCatchUp: 'Catch up a missed window',
       cfgRetryMinutes: 'Minutes between attempts on a failed window',
       cfgMaxRetries: 'Failed attempts before abandoning the window',
+      cfgProfiles: 'Profiles that receive the catalog',
+      hintProfiles: 'Comma separated. The first one is the profile the panel reads; every name listed is applied on each run.',
       retriesPending: '{value} failed attempt(s)',
       retriesGivenUp: 'window abandoned after {value} failed attempt(s)',
       retryAt: 'next attempt',
@@ -261,6 +263,8 @@ window.__ModuleLoader__.load({
       cfgCatchUp: 'Recuperar janela perdida',
       cfgRetryMinutes: 'Minutos entre tentativas de uma janela falha',
       cfgMaxRetries: 'Tentativas falhas antes de abandonar a janela',
+      cfgProfiles: 'Perfis que recebem o catálogo',
+      hintProfiles: 'Separados por vírgula. O primeiro é o perfil que o painel lê; todos os nomes listados são aplicados em cada execução.',
       retriesPending: '{value} tentativa(s) falha(s)',
       retriesGivenUp: 'janela abandonada após {value} tentativa(s) falha(s)',
       retryAt: 'próxima tentativa',
@@ -1197,12 +1201,14 @@ window.__ModuleLoader__.load({
       { path: ['run', 'prove'], kind: 'boolean', label: 'cfgProve' },
       { path: ['run', 'verifyAfterApply'], kind: 'boolean', label: 'cfgVerify' },
       { path: ['panel', 'refreshSeconds'], kind: 'number', label: 'cfgRefresh', min: 5, max: 600 },
+      { path: ['paths', 'profile'], kind: 'text', label: 'cfgProfiles', hint: 'hintProfiles' },
     ];
 
     const DEFAULTS = {
       schedule: { enabled: true, weekday: 0, time: '03:00', timeZone: 'America/Sao_Paulo', policy: 'additions-only', catchUp: true, retryMinutes: 60, maxRetries: 3 },
       run: { prove: true, verifyAfterApply: false },
       panel: { refreshSeconds: 30 },
+      paths: { profile: 'web,headless' },
     };
 
     const ZONES = [
@@ -1268,6 +1274,13 @@ window.__ModuleLoader__.load({
         return field.kind === 'weekday' ? Math.min(6, Math.max(0, Math.round(number))) : Math.min(field.max ?? 600, Math.max(field.min ?? 0, Math.round(number)));
       }
       if (field.kind === 'time') return /^([01]\d|2[0-3]):([0-5]\d)$/.test(String(raw)) ? String(raw) : undefined;
+      if (field.kind === 'text') {
+        const names = String(raw ?? '')
+          .split(',')
+          .map((name) => name.trim())
+          .filter((name) => name.length > 0);
+        return names.length > 0 ? names.join(',') : undefined;
+      }
       return String(raw);
     }
 
@@ -1365,6 +1378,9 @@ window.__ModuleLoader__.load({
         if (field.kind === 'time') {
           return h('input', { type: 'time', style: { ...styles.input, minWidth: '120px' }, value: String(value ?? ''), disabled, onChange: update(key) });
         }
+        if (field.kind === 'text') {
+          return h('input', { type: 'text', style: { ...styles.input, minWidth: '220px' }, value: String(value ?? ''), disabled, onChange: update(key) });
+        }
         return h('input', {
           type: 'number',
           style: { ...styles.input, minWidth: '90px' },
@@ -1393,14 +1409,15 @@ window.__ModuleLoader__.load({
         'div',
         { style: styles.form, 'data-command-code-models-config': true },
         h('p', { style: styles.note }, t('configIntro')),
-        ...FIELDS.map((field) =>
+        ...FIELDS.flatMap((field) => [
           h(
             'div',
             { key: pathKey(field.path), style: styles.formRow },
             h('label', { style: styles.formLabel }, t(field.label)),
             control(field),
           ),
-        ),
+          field.hint === undefined ? null : h('p', { key: `${pathKey(field.path)}:hint`, style: styles.formHint }, t(field.hint)),
+        ]),
         h('p', { style: styles.formHint }, t('hintPolicy')),
         state?.writable === true ? null : h('p', { style: styles.note }, t('cfgReadOnly')),
         h(

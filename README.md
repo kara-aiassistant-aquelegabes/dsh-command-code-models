@@ -76,7 +76,7 @@ patch override.
 | `run.prove` | prove new models against the endpoint (off makes a refresh free and useless for new models) |
 | `run.timeoutMinutes` | per-step timeout |
 | `run.verifyAfterApply` | one real harness session per route after applying |
-| `paths.*` | toolkit, profiles, profile, state directory |
+| `paths.*` | toolkit, profiles, the profile list that receives the catalog, state directory |
 | `panel.refreshSeconds` | how often the open panel re-reads |
 
 ## State
@@ -156,18 +156,20 @@ profile other than `web`.
 node --test test/*.test.mjs
 ```
 
-97 tests: schedule arithmetic across a DST transition, the retry policy of a
-failed window, the policy matrix, the run log with its caps and interrupted
-detection, the pipeline against stub scripts (order, exit propagation, timeout,
-concurrency), the HTTP surface (origin check, body cap, allowlist, 409), the
-installer's pin and bundle helpers, the price fields, and the three client slots
-rendered against a real payload.
+101 tests: schedule arithmetic across a DST transition, the retry policy of a
+failed window, the policy matrix, the profile list parsing, the apply step's
+profile handoff, the run log with its caps and interrupted detection, the
+pipeline against stub scripts (order, exit propagation, timeout, concurrency),
+the HTTP surface (origin check, body cap, allowlist, 409), the installer's pin
+and bundle helpers, the price fields, and the three client slots rendered
+against a real payload.
 
 
 ## Limits
 
-- The panel reads the `web` profile only; a deployment that serves another profile
-  sets `paths.profile`.
+- The panel reads one profile: the first name in `paths.profile`. Every profile
+  listed there receives the catalog on each run, so `web,headless` is the default
+  and a deployment that serves another profile edits that same field.
 - The proofs step can take minutes; the run is a child process with a per-step
   timeout, and the panel follows it instead of blocking.
 - A patch applied while a turn is in flight is picked up between turns by the

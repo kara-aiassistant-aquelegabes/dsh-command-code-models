@@ -4,6 +4,20 @@ Every release is an annotated tag `v<version>` with a GitHub Release whose notes
 come from the matching section of this file. The profile pins
 `github:owner/repo#v<version>`, so the running code is always a named release.
 
+## 0.4.2 — 2026-12-12
+
+- `paths.profile` takes a comma-separated list and defaults to `web,headless`.
+  The apply step used to hand `04-gera-settings.mjs` a single profile, so a
+  scheduled refresh rewrote `web` and left `headless` serving the catalog of a
+  previous generation: on 2026-12-12 the headless patch still carried
+  `stealth/crouton-alpha` and `reflection/beam:free` while web already served
+  `stealth/crux-alpha:free` and `recursive/flint-v1.1:free`. Headless is the
+  profile the harness check drives, so a stale one proved the wrong catalog.
+- The first name in the list is the profile the panel reads and compares;
+  `lib/profiles.js` holds both rules in one place.
+- The config form gains the field, so the list is editable from the panel
+  instead of only in the profile patch.
+
 ## 0.4.1 — 2026-12-12
 
 - A due window that fails no longer retries on every tick. The pipeline failed

@@ -132,6 +132,11 @@ Peer resolution uses the local `node_modules/@deepseek-ai/schemastery` symlink t
 the host's copy, the same arrangement the other local bundles use; the directory
 is git-ignored and survives a container recreate.
 
+The YAML parser is resolved the same way, without an absolute path: `lib/diff.js`
+asks the plugin tree first, then the tree of the schemastery peer, which inside
+the host holds `yaml` as well. The test workflow installs both packages, so the
+suite runs where no host installation exists.
+
 ## Releases
 
 Every release is an annotated tag `v<version>` plus a GitHub Release whose notes

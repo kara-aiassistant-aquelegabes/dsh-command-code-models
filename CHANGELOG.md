@@ -4,6 +4,41 @@ Every release is an annotated tag `v<version>` with a GitHub Release whose notes
 come from the matching section of this file. The profile pins
 `github:owner/repo#v<version>`, so the running code is always a named release.
 
+## 0.5.0 — 2026-12-16
+
+- The settings page moved from the row slot (`plugins.row.config`) to the
+  bundle slot (`plugins.bundle.config`) keyed by `@kara/dsh-command-code-models`.
+  The row `command-code-models` Configure button moves to the bundle page; the
+  page reads and writes the `command-code-models` settings namespace through
+  `ctx.get('configForms')` with `subscribe`, `getSnapshot` and
+  `mutate(ops, revision)`. The root carries `data-plugin-settings` while
+  loading, ready and unavailable.
+- The sidebar page gained a top-right gear shortcut, the last control in the
+  header action group, built with the native `Button`, `Tooltip` and
+  `IconSettingsOutlineRegular`, with a localized `aria-label` and
+  `data-plugin-settings-shortcut`. It routes through the adapted
+  `openPluginSettings` helper and shows a localized unavailable message when
+  plugin navigation is missing or refuses the bundle.
+- The settings form is split with the native `SegmentedTabs` into `Schedule`,
+  `Run` and `System` categories. Booleans use the native `Switch`, weekday and
+  policy use the adapted `SearchableSelect` with a searchable `Menu`, the time
+  zone is a free-text native `Input` (no datalist), and the other fields and
+  actions use native `Input` and `Button` controls. Labels sit above controls,
+  helper text below, and drafts survive tab switches.
+- The fixed-height `<pre>` log viewer became the adapted `ResizableLog` with a
+  vertically resizable textarea, localized labels and taller/shorter buttons,
+  and a forwarded textarea ref that keeps the live log anchored at its newest
+  line while a run is in flight.
+- Removed hardcoded colors and invalid tokens from the plugin styles in favor
+  of `--dsw-alias-*` tokens. Visible fixed strings (capabilities, context
+  label, run modes and statuses, route error details) are localized, and the
+  client registers dictionaries under the exact ids `en`, `pt`, `es` and `zh`.
+  Package metadata locales `locale/en.json`, `pt.json`, `es.json` and
+  `zh.json` are exported by `./locale/*.json` and included in `files`.
+- Tests updated for the bundle slot, native controls, resizable log and
+  localized keys, with new coverage for the gear shortcut, tab semantics,
+  configForms subscription/mutation and locale key/placeholder parity.
+
 ## 0.4.2 — 2026-12-12
 
 - `paths.profile` takes a comma-separated list and defaults to `web,headless`.

@@ -16,7 +16,7 @@ what each run did.
 |---|---|
 | When did the catalogue last change, and what entered? | sidebar panel, "Last refresh" and "Changes" |
 | What does the provider serve today, and what does it cost? | the panel's model table: Context, Input, Output, Cache read, Cache write and Capabilities, from the live profile patch and `data/prices.json` |
-| When does it run next? | the panel header, and the form in Settings → Plugins |
+| When does it run next? | the panel header, and the bundle settings page under Settings → Plugins |
 | Why was nothing applied? | the held-block banner names the model, the reduction and the rule that uses it |
 
 The price columns follow the plan page, in USD per million tokens. Zero means the
@@ -61,9 +61,16 @@ rule pointing at a model the route no longer serves.
 
 ## Configuration
 
-Every field is volatile, so a change applies without remounting the plugin. The
-form lives on the Plugins page (row `command-code-models`) and writes the profile
-patch override.
+The form exposes the volatile settings, so a volatile change applies without
+remounting the plugin; a non-volatile edit such as the profile list may remount
+it. The form now lives on the bundle settings page for `@kara/dsh-command-code-models`
+under Settings → Plugins, and writes the profile patch override. The former row
+`command-code-models` Configure button moved to the bundle page, and the sidebar
+page carries a gear shortcut in the top-right header that opens the same page.
+The settings are split into three tabs (`Schedule`, `Run` and `System`); boolean
+fields use native switches, weekday and policy use searchable selects, and the
+time zone is a free-text IANA name. The interface copy ships in English,
+Portuguese, Spanish and Chinese.
 
 | Field | Meaning |
 |---|---|
@@ -161,13 +168,15 @@ profile other than `web`.
 node --test test/*.test.mjs
 ```
 
-101 tests: schedule arithmetic across a DST transition, the retry policy of a
+107 tests: schedule arithmetic across a DST transition, the retry policy of a
 failed window, the policy matrix, the profile list parsing, the apply step's
 profile handoff, the run log with its caps and interrupted detection, the
 pipeline against stub scripts (order, exit propagation, timeout, concurrency),
 the HTTP surface (origin check, body cap, allowlist, 409), the installer's pin
 and bundle helpers, the price fields, and the three client slots rendered
-against a real payload.
+against a real payload: the sidebar and main panel, the gear shortcut, the
+resizable log viewer, the bundle settings page with its tabs and configForms
+subscription, and the four-locale dictionary parity.
 
 
 ## Limits

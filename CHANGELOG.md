@@ -4,6 +4,14 @@ Every release is an annotated tag `v<version>` with a GitHub Release whose notes
 come from the matching section of this file. The profile pins
 `github:owner/repo#v<version>`, so the running code is always a named release.
 
+## 0.6.0 — 2026-12-27
+
+- Migrated timer injection from `'timer'` to `'std:timer'` to match DSH 0.4
+  where the timer plugin changed its service name (guide v0.4.0-alpha.2,
+  cordis-std-timer). Updated lib/index.js inject array, test assertions and
+  SERVICE_PROPERTY values accordingly.
+- Requires DSH 0.4.0-rc.1 or newer, reflected in `package.json` engines.dsh.
+
 ## 0.5.0 — 2026-12-16
 
 - The settings page moved from the row slot (`plugins.row.config`) to the

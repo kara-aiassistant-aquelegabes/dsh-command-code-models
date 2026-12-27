@@ -1008,7 +1008,7 @@ test('the registered locales use exact ids with matching keys and placeholders',
 
 test('the package publishes locale metadata for the four locales', () => {
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.5.0');
+  assert.equal(pkg.version, '0.6.0');
   assert.equal(pkg.exports['./locale/*.json'], './locale/*.json');
   assert.ok(pkg.files.includes('locale/*.json'));
   for (const language of ['en', 'pt', 'es', 'zh']) {

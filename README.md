@@ -132,8 +132,9 @@ refresh on its own, and verifies the row in `--dump-config`. Then restart
 `dsh web`; a restart ends the sessions running in the host.
 
 The bundle needs the web profile: it depends on `webServer`, which the headless
-profile does not mount. Turn the schedule on from the form once a manual check
-has proved the pipeline.
+profile does not mount. It requires DSH 0.4.0-rc.1 or newer (std:timer replaced
+timer). Turn the schedule on from the form once a manual check has proved the
+pipeline.
 
 Peer resolution uses the local `node_modules/@deepseek-ai/schemastery` symlink to
 the host's copy, the same arrangement the other local bundles use; the directory
@@ -189,3 +190,4 @@ subscription, and the four-locale dictionary parity.
 - A patch applied while a turn is in flight is picked up between turns by the
   live patch reload; the default schedule is 03:00 for that reason.
 - Nothing here is published to npm; the repository is local.
+

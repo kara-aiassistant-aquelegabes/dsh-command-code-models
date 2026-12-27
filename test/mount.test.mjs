@@ -25,10 +25,10 @@ const present = Object.entries(PATHS).every(([key, value]) =>
 
 /** Which service a property belongs to, for the inject-contract proxy. */
 const SERVICE_PROPERTY = {
-  interval: 'timer',
-  timeout: 'timer',
-  throttle: 'timer',
-  debounce: 'timer',
+  interval: 'std:timer',
+  timeout: 'std:timer',
+  throttle: 'std:timer',
+  debounce: 'std:timer',
   webServer: 'webServer',
 };
 
@@ -99,7 +99,7 @@ test('the host half declares every service it touches as a property', async () =
   const module = await import('../lib/index.js');
   assert.ok(Array.isArray(module.inject), 'inject is exported');
   assert.ok(module.inject.includes('webServer'), 'webServer is declared');
-  assert.ok(module.inject.includes('timer'), 'timer is declared, because ctx.interval reads it as a property');
+  assert.ok(module.inject.includes('std:timer'), 'std:timer is declared, because ctx.interval reads it as a property');
 });
 
 test('mounting without the timer declaration throws the way cordis does', async () => {

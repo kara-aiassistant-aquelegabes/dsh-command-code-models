@@ -5,7 +5,7 @@ sidebar panel with when the catalogue was last refreshed and what entered it, an
 a configuration form that edits when the refresh runs.
 
 It does not replace the routine, it drives it. The collection, the per-model
-proofs and the generator stay in `/app/data/command-code`, and the drift check
+proofs and the generator stay in the directory set by `paths.toolkitDir`, and the drift check
 and the wrapper stay in the `command-code-models` skill. This bundle sequences
 those scripts, decides whether the generated block may be written, and records
 what each run did.
@@ -128,8 +128,22 @@ the SHA of the commit that published this file.
 
 `scripts/install.mjs` appends the bundle to `dsh.profile.bundles`, sets
 `schedule.enabled: false` in the profile patch so the first boot does not start a
-refresh on its own, and verifies the row in `--dump-config`. Then restart
-`dsh web`; a restart ends the sessions running in the host.
+refresh on its own, and verifies the row in `--dump-config`.
+
+Before starting or restarting `dsh web`, set `paths.toolkitDir` in the
+`command-code-models` row of the profile's `cordis.patch.yml`. Merge this
+setting into the existing config, preserving your schedule and other paths:
+
+```yaml
+- id: command-code-models
+  config:
+    paths:
+      toolkitDir: /path/to/your/toolkit
+```
+
+Use the directory containing `scripts/` and `data/`. The plugin will not
+mount without it. If you relied on the old default, set this path before
+upgrading. Restarting `dsh web` ends the sessions running in the host.
 
 The bundle needs the web profile: it depends on `webServer`, which the headless
 profile does not mount. It requires DSH 0.4.0-rc.1 or newer (std:timer replaced
@@ -169,7 +183,10 @@ profile other than `web`.
 node --test test/*.test.mjs
 ```
 
-107 tests: schedule arithmetic across a DST transition, the retry policy of a
+The deployment-only mount test requires `COMMAND_CODE_TEST_TOOLKIT_DIR`
+and the deployment profiles. It is skipped when either is absent.
+
+The suite covers schedule arithmetic across a DST transition, the retry policy of a
 failed window, the policy matrix, the profile list parsing, the apply step's
 profile handoff, the run log with its caps and interrupted detection, the
 pipeline against stub scripts (order, exit propagation, timeout, concurrency),

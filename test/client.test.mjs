@@ -492,7 +492,7 @@ const SUMMARY = {
     clientPresent: true,
     settings: { available: true, namespace: 'command-code-models', fields: [], revision: 3 },
     stateDir: { path: '/root/.dsh/command-code-models', writable: true },
-    toolkit: { path: '/app/data/command-code', missing: [] },
+    toolkit: { path: '/example/toolkit', missing: [] },
     skillScripts: { path: '/root/.dsh/skills/command-code-models/scripts', missing: [] },
     profile: { path: '/root/.dsh/profiles/web/cordis.patch.yml', readable: true, models: 2 },
     credential: { configured: true },

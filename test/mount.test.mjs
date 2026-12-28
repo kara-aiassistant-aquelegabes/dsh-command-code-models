@@ -14,13 +14,13 @@ import { resetLiveConfig } from '../lib/live.js';
  * answers the panel's request. It writes only to a temporary state directory.
  */
 const PATHS = {
-  toolkitDir: '/app/data/command-code',
+  toolkitDir: process.env.COMMAND_CODE_TEST_TOOLKIT_DIR || '',
   profilesDir: '/root/.dsh/profiles',
   profile: 'web',
 };
 
 const present = Object.entries(PATHS).every(([key, value]) =>
-  key === 'profile' ? true : fs.existsSync(value),
+  key === 'profile' || (value !== '' && fs.existsSync(value)),
 );
 
 /** Which service a property belongs to, for the inject-contract proxy. */
@@ -102,12 +102,50 @@ test('the host half declares every service it touches as a property', async () =
   assert.ok(module.inject.includes('std:timer'), 'std:timer is declared, because ctx.interval reads it as a property');
 });
 
+test('mounting requires a toolkit directory before registering any route', async (t) => {
+  const module = await import('../lib/index.js');
+  t.after(resetLiveConfig);
+  const { ctx, registered } = context(undefined, module.inject);
+  for (const config of [module.Config({}), {}, { paths: { toolkitDir: '   ' } }]) {
+    resetLiveConfig();
+    assert.throws(() => module.apply(ctx, config), /paths\.toolkitDir/);
+  }
+  assert.equal(registered.length, 0);
+});
+
+test('the panel reports the configured toolkit directory', async (t) => {
+  const module = await import('../lib/index.js');
+  resetLiveConfig();
+  t.after(resetLiveConfig);
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-mount-path-'));
+  t.after(() => fs.rmSync(stateDir, { recursive: true, force: true }));
+  const previousHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = stateDir;
+  t.after(() => {
+    if (previousHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previousHome;
+  });
+  const toolkitDir = path.join(stateDir, 'my toolkit');
+  const profilesDir = path.join(stateDir, 'profiles');
+  fs.mkdirSync(toolkitDir);
+  fs.mkdirSync(path.join(profilesDir, 'web'), { recursive: true });
+  fs.writeFileSync(path.join(profilesDir, 'web', 'cordis.patch.yml'), '- id: llm-pi-ai\n  config:\n    providers: {}\n');
+  const { ctx, registered } = context(stateDir, module.inject);
+  module.apply(ctx, module.Config({
+    paths: { toolkitDir, profilesDir, profile: 'web', stateDir },
+    schedule: { enabled: false },
+  }));
+  const { status, body } = await summary(registered[0].handler);
+  assert.equal(status, 200);
+  assert.equal(body.health.toolkit.path, toolkitDir);
+});
+
 test('mounting without the timer declaration throws the way cordis does', async () => {
   const module = await import('../lib/index.js');
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-mount-strict-'));
   const { ctx } = context(stateDir, ['webServer']);
   assert.throws(
-    () => module.apply(ctx, module.Config({ paths: { ...PATHS, stateDir }, schedule: { enabled: false } })),
+    () => module.apply(ctx, module.Config({ paths: { ...PATHS, toolkitDir: path.join(stateDir, 'toolkit'), stateDir }, schedule: { enabled: false } })),
     /cannot get property "interval" without inject/,
   );
 });

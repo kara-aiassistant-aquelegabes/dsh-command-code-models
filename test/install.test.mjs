@@ -59,11 +59,12 @@ test('a dry run reports what it would do and writes nothing', () => {
   fs.writeFileSync(patchFile, '- id: llm-pi-ai\n  config:\n    providers: {}\n');
   const before = fs.readFileSync(patchFile, 'utf8');
 
-  const result = install({ dryRun: true, dshHome: home, pluginDir: '/app/data/command-code/plugin', profile: 'web' });
+  const pluginDir = path.join(home, 'plugin');
+  const result = install({ dryRun: true, dshHome: home, pluginDir, profile: 'web' });
   assert.equal(result.dryRun, true);
   assert.equal(result.bundleAlreadyDeclared, false);
   assert.equal(result.patchAlreadyOverridden, false);
-  assert.deepEqual(result.command, ['plugin', '--profile', 'web', 'add', 'link:/app/data/command-code/plugin']);
+  assert.deepEqual(result.command, ['plugin', '--profile', 'web', 'add', `link:${pluginDir}`]);
   assert.equal(fs.readFileSync(patchFile, 'utf8'), before, 'the dry run wrote nothing');
   assert.deepEqual(JSON.parse(fs.readFileSync(manifestFile, 'utf8')).dsh.profile.bundles, []);
 });
